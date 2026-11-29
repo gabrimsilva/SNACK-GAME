@@ -307,7 +307,18 @@ export class SnakeAI implements SnakeBrain {
       const c = cycle.order[(hp + k) % n];
       if (free(c)) out.push(c);
     }
-    if (out.length < 3 && K === snake.length) {
+    // Pouco espaço à frente: aceita também as células mais próximas da cabeça
+    // no corredor (ainda são alcançadas em poucos passos, sem dar a volta).
+    if (out.length === 0) {
+      for (let k = Math.min(minAhead - 1, hi); k >= 2; k--) {
+        const c = cycle.order[(hp + k) % n];
+        if (free(c)) out.push(c);
+      }
+    }
+    // Só sem nenhuma célula à frente recorre aos vãos atrás da cauda — antes,
+    // vãos eram misturados às células à frente e sorteados juntos, e a maçã
+    // caía atrás da cobra, exigindo uma volta inteira no corredor.
+    if (out.length === 0 && K === snake.length) {
       // Pouco espaço à frente (cabeça colada na cauda): os vãos logo depois da
       // cauda são os primeiros a se abrir quando a cobra anda.
       const body = new Set(snake);

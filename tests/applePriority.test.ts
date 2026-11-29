@@ -31,13 +31,25 @@ describe('prioridade às maçãs', () => {
 
 
 describe('maçã dourada acima das outras', () => {
-  it.each([400, 1500])('gerada no passo %i: chega bem mais rápido e come menos maçãs comuns antes', (at) => {
+  it.each([400, 1000])('gerada no passo %i: chega bem mais rápido e come menos maçãs comuns antes', (at) => {
     const seeds = [1, 2, 3, 4, 5, 6];
     const without = chaseFixed({ goldenPriorityBonus: 0 }, seeds, at);
     const withPriority = chaseFixed({}, seeds, at);
     expect(withPriority.n).toBe(seeds.length);
     expect(withPriority.steps).toBeLessThan(without.steps * 0.75);
     expect(withPriority.before).toBeLessThan(without.before);
+  }, 600_000);
+
+  it('gerada no passo 1500 (fase final): nasce à frente no corredor e é alcançada em poucos passos', () => {
+    // Na fase final a dourada já nasce no trajeto próximo da cobra, então a
+    // prioridade quase não tem o que acrescentar — o que importa é chegar logo.
+    const seeds = [1, 2, 3, 4, 5, 6];
+    const without = chaseFixed({ goldenPriorityBonus: 0 }, seeds, 1500);
+    const withPriority = chaseFixed({}, seeds, 1500);
+    expect(withPriority.n).toBe(seeds.length);
+    expect(withPriority.steps).toBeLessThan(40);
+    expect(withPriority.steps).toBeLessThanOrEqual(without.steps);
+    expect(withPriority.before).toBeLessThanOrEqual(without.before);
   }, 600_000);
 });
 

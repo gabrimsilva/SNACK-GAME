@@ -293,3 +293,18 @@ Também existe a opção `rerouteRadius`, **desligada**, que recalcula o corredo
 Resultado com 100 partidas (v1.5, padrão, sem presentes): **100/100 vitórias**, 0 colisões, ≈ 11,0 min por partida, 26,5% de curvas.
 
 `npm run apples` mede as maçãs deixadas de lado.
+
+## Fase final mais rápida (v1.6)
+
+**O que atrasava a rodada (medido):** 86% do tempo da partida era gasto acima de 70% de ocupação, com até 108 passos por maçã acima de 90%. A cobra comia cada maçã pelo caminho mais curto do corredor, mas as maçãs nasciam em média **107 passos à frente no corredor**, embora estivessem a ~13 casas da cabeça. Com pouco espaço à frente, a sugestão de posição (`preferredSpawnCells`) misturava as células à frente com os "vãos" atrás da cauda e sorteava entre todas. Uma maçã num vão obrigava a cobra a dar a volta inteira no corredor.
+
+**A correção:** sempre que existe alguma célula livre à frente da cabeça no corredor, a maçã nasce ali (mesmo a 2–5 passos). Os vãos só são usados quando não há nenhuma. A lógica de movimento, o corredor seguro e a garantia contra colisões não mudam.
+
+| 100 partidas, sem presentes | Antes (v1.5) | v1.6 |
+|---|---|---|
+| Vitórias / colisões | 100/100 / 0 | 100/100 / 0 |
+| Duração média (12 p/s) | ≈ 11 min | **≈ 4,8 min** |
+| Passos por maçã acima de 90% | 108 | 26 |
+| Curvas | ≈ 31% | ≈ 28% |
+
+Também foram medidos, sem ganho: ligar o `rerouteRadius` (mais curvas e partida mais longa), aumentar `nearAppleRadius` e `applePriority`.
