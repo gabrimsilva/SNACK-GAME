@@ -30,6 +30,13 @@ export interface ProviderAvailability {
  */
 export interface LiveProvider {
   readonly name: string;
+  /** Exige @username para conectar (padrão: sim). */
+  readonly needsUsername?: boolean;
+  /**
+   * Silêncio prolongado é normal (ex.: TikFinity aberto sem transmissão):
+   * o monitor de saúde não reconecta por falta de eventos.
+   */
+  readonly silenceIsNormal?: boolean;
   availability(): Promise<ProviderAvailability>;
   /** Conecta à LIVE do perfil. Lança StreamOfflineError se não estiver ao vivo. */
   connect(username: string, handlers: ProviderHandlers): Promise<{ roomId?: string; viewerCount?: number }>;

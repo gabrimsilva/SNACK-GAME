@@ -41,6 +41,11 @@ interface Base {
   /** Identificador único do evento (idempotência). */
   eventId: string;
   origin: LiveOrigin;
+  /**
+   * Origem NÃO confirmada (ex.: evento de teste do TikFinity sem os marcadores
+   * de um evento de transmissão). Nunca é tratado como REAL.
+   */
+  unverified?: boolean;
   /** Momento do acontecimento (ms epoch), conforme o provedor. */
   at: number;
   roomId?: string;
@@ -69,11 +74,41 @@ export type NormalizedLiveEvent =
   | (Base & { type: 'member'; user: LiveUser })
   | (Base & { type: 'follow'; user: LiveUser })
   | (Base & { type: 'share'; user: LiveUser })
+  | (Base & { type: 'subscribe'; user: LiveUser })
   | (Base & { type: 'viewers'; viewerCount: number })
   | (Base & { type: 'streamEnd' });
 
+/** Provedores selecionáveis no painel. */
+export type ProviderId = 'none' | 'tikfinity' | 'connector' | 'official';
+
+export interface ProviderOption {
+  id: ProviderId;
+  label: string;
+  available: boolean;
+  note?: string;
+}
+
+/** Estado da transmissão TikTok, quando o provedor permite saber. */
+export type StreamState = 'UNKNOWN' | 'RECEIVING' | 'ENDED';
+
+export const STREAM_LABEL: Record<StreamState, string> = {
+  UNKNOWN: 'Sem dados da transmissão ainda',
+  RECEIVING: 'Recebendo eventos da transmissão',
+  ENDED: 'Transmissão encerrada',
+};
+
 export interface ConnectionStatus {
   state: ConnectionState;
+  /** Provedor ativo (id). */
+  providerId?: ProviderId;
+  /** Endereço do TikFinity (quando for o provedor ativo). */
+  providerUrl?: string;
+  /** Estado da transmissão TikTok (separado da conexão com o provedor). */
+  streamState?: StreamState;
+  /** Último evento com origem confirmada (base do estado da transmissão). */
+  lastVerifiedEventAt?: number;
+  /** O provedor exige @username? (TikFinity não: usa a conta do app). */
+  needsUsername?: boolean;
   username?: string;
   roomId?: string;
   connectedAt?: number;
@@ -195,7 +230,13 @@ export function validateEvent(raw: unknown): NormalizedLiveEvent | null {
   const origin: LiveOrigin | null = o.origin === 'REAL' || o.origin === 'SIMULATED' ? o.origin : null;
   const at = num(o.at, 0, 8.64e15);
   if (!eventId || !origin || at === null) return null;
-  const base = { eventId, origin, at, roomId: o.roomId ? sanitizeText(String(o.roomId), 40) : undefined };
+  const base = {
+    eventId,
+    origin,
+    at,
+    roomId: o.roomId ? sanitizeText(String(o.roomId), 40) : undefined,
+    ...(o.unverified === true ? { unverified: true } : {}),
+  };
   switch (o.type) {
     case 'gift': {
       const u = user(o.user);
@@ -229,7 +270,8 @@ export function validateEvent(raw: unknown): NormalizedLiveEvent | null {
     }
     case 'member':
     case 'follow':
-    case 'share': {
+    case 'share':
+    case 'subscribe': {
       const u = user(o.user);
       if (!u) return null;
       return { ...base, type: o.type, user: u };
@@ -285,6 +327,8 @@ export function describeNormalized(e: NormalizedLiveEvent): string {
       return `${e.user.displayName} começou a seguir`;
     case 'share':
       return `${e.user.displayName} compartilhou`;
+    case 'subscribe':
+      return `${e.user.displayName} assinou`;
     case 'viewers':
       return `${e.viewerCount} espectadores`;
     case 'streamEnd':

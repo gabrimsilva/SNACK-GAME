@@ -100,9 +100,9 @@ export function App() {
         </div>
 
         {/* Rodapé */}
-        <div className="mt-10 flex flex-1 flex-col gap-5 overflow-hidden">
+        <div className={`${streamMode ? 'mt-10' : 'mt-6'} flex flex-1 flex-col gap-4 overflow-hidden`}>
           <ViewerHighlight item={highlight} />
-          <EventFeed items={feed} rows={streamMode ? 6 : 2} />
+          <EventFeed items={feed} rows={streamMode ? 6 : 1} />
           {!streamMode && (
             <ControlPanel
               liveMode={liveMode}

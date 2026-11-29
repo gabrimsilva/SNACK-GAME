@@ -58,7 +58,7 @@ export function ControlPanel(p: Props) {
             <Btn active={p.liveOn} onClick={p.toggleLive}>
               {p.liveOn ? '● Simulação ON' : '○ Simulação'}
             </Btn>
-            <Btn onClick={p.simulateOne}>🎁 1 evento sim.</Btn>
+            <Btn onClick={p.simulateOne}>🎁 Evento</Btn>
           </>
         ) : (
           <>
@@ -71,7 +71,7 @@ export function ControlPanel(p: Props) {
         <Btn active={p.showPath} onClick={() => p.setShowPath(!p.showPath)}>
           Rota
         </Btn>
-        <Btn onClick={p.onStreamMode}>📺 Modo live</Btn>
+        <Btn onClick={p.onStreamMode}>Modo live</Btn>
         <Btn onClick={p.onAdmin}>⚙ Config.</Btn>
       </div>
     </div>
@@ -89,7 +89,7 @@ function Btn({
   tone?: 'apple' | 'bomb' | 'gold';
   active?: boolean;
 }) {
-  const base = 'rounded-2xl px-3 py-3 text-[22px] font-bold transition active:scale-95 select-none';
+  const base = 'whitespace-nowrap leading-tight rounded-2xl px-2 py-2.5 text-[20px] font-bold transition active:scale-95 select-none';
   const color =
     tone === 'apple'
       ? 'bg-red-500/15 text-red-200 hover:bg-red-500/30 border border-red-400/30'

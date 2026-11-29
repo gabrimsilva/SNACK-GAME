@@ -2,13 +2,24 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { timingSafeEqual } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ServerMessage } from '../src/integration/liveProtocol';
+import type { ProviderId, ProviderOption, ServerMessage } from '../src/integration/liveProtocol';
 import { GiftMappingStore } from './giftMappingStore';
 import type { LiveProvider } from './providers/LiveProvider';
 import { TikTokLiveService, type ServiceOptions } from './TikTokLiveService';
 
+/** Cria um provedor pelo id (null = indisponível/reservado). */
+export type ProviderFactory = (id: ProviderId, url?: string) => LiveProvider | null;
+
 export interface SnakeServerOptions {
   provider: LiveProvider;
+  /** Id do provedor inicial (padrão: none). */
+  providerId?: ProviderId;
+  /** Endereço do TikFinity atual (exibido no painel). */
+  providerUrl?: string;
+  /** Permite trocar de provedor pelo painel. */
+  providerFactory?: ProviderFactory;
+  /** Lista de opções do seletor (com disponibilidade). */
+  listProviders?: () => Promise<ProviderOption[]>;
   adminToken: string;
   host?: string;
   port?: number;
@@ -26,7 +37,7 @@ const MAX_BODY = 64 * 1024;
  *   mapeamentos e registros. O WebSocket é somente leitura (não aceita comandos).
  */
 export function createSnakeServer(opts: SnakeServerOptions) {
-  const service = new TikTokLiveService(opts.provider, opts.service);
+  const service = new TikTokLiveService(opts.provider, opts.service, opts.providerId ?? 'none', opts.providerUrl);
   const store = new GiftMappingStore(opts.mappingFile ?? null);
   const allowed = new Set(opts.allowedOrigins ?? []);
   const clients = new Set<WebSocket>();
@@ -91,6 +102,19 @@ export function createSnakeServer(opts: SnakeServerOptions) {
         case 'POST /api/disconnect':
           await service.disconnect();
           return send(res, 200, service.getStatus());
+        case 'GET /api/providers':
+          return send(res, 200, { providers: opts.listProviders ? await opts.listProviders() : [], current: service.getStatus() });
+        case 'POST /api/provider': {
+          const id = String(b.provider ?? '') as ProviderId;
+          if (!['none', 'tikfinity', 'connector', 'official'].includes(id)) return send(res, 400, { error: 'provedor desconhecido' });
+          if (id === 'official') return send(res, 400, { error: 'API oficial: reservado para implementação futura.' });
+          if (!opts.providerFactory) return send(res, 400, { error: 'troca de provedor indisponível' });
+          const url = b.url === undefined ? undefined : String(b.url);
+          const p = opts.providerFactory(id, url);
+          if (!p) return send(res, 400, { error: 'configuração inválida (endereço do TikFinity deve ser ws://localhost:PORTA/)' });
+          const shownUrl = id === 'tikfinity' ? (p as unknown as { opts?: { url?: string } }).opts?.url : undefined;
+          return send(res, 200, await service.setProvider(p, id, shownUrl));
+        }
         case 'POST /api/test':
           return send(res, 200, await service.test(b.username === undefined ? undefined : String(b.username)));
         case 'GET /api/gifts':

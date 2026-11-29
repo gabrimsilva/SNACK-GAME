@@ -2,7 +2,14 @@ import { useEffect, useState } from 'react';
 import { adminApi, getAdminToken, setAdminToken } from '../integration/adminApi';
 import { avatarDataUrl } from '../integration/avatar';
 import type { LiveController } from '../integration/LiveController';
-import { CONNECTION_LABEL, type GiftMapping, type LiveMode } from '../integration/liveProtocol';
+import {
+  CONNECTION_LABEL,
+  STREAM_LABEL,
+  type GiftMapping,
+  type LiveMode,
+  type ProviderId,
+  type ProviderOption,
+} from '../integration/liveProtocol';
 import type { SupporterTracker } from '../integration/supporters';
 
 interface Props {
@@ -35,18 +42,7 @@ export function AdminDrawer({ live, tracker, mode, setMode, onClose }: Props) {
           </button>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className="text-white/60">Modo:</span>
-          {(['SIMULATION', 'TIKTOK_LIVE'] as const).map((m) => (
-            <button
-              key={m}
-              onClick={() => setMode(m)}
-              className={`rounded-xl px-4 py-2 font-bold ${mode === m ? 'bg-amber-400 text-black' : 'bg-white/10 hover:bg-white/20'}`}
-            >
-              {m === 'SIMULATION' ? 'SIMULAÇÃO' : 'TIKTOK LIVE'}
-            </button>
-          ))}
-        </div>
+        <ProviderSelector live={live} mode={mode} setMode={setMode} token={token} />
 
         <label className="flex items-center gap-3">
           <span className="w-56 text-white/60">Token do servidor</span>
@@ -91,6 +87,82 @@ export function AdminDrawer({ live, tracker, mode, setMode, onClose }: Props) {
   );
 }
 
+const STATIC_PROVIDERS: ProviderOption[] = [
+  { id: 'none', label: 'Simulação', available: true },
+  { id: 'tikfinity', label: 'TikFinity', available: true },
+  { id: 'connector', label: 'TikTok Live Connector', available: false, note: 'Dependência não instalada.' },
+  { id: 'official', label: 'API oficial', available: false, note: 'Reservado para implementação futura.' },
+];
+
+/** Seletor de provedor: Simulação · TikFinity · Connector · API oficial. */
+function ProviderSelector({
+  live,
+  mode,
+  setMode,
+  token,
+}: {
+  live: LiveController;
+  mode: LiveMode;
+  setMode: (m: LiveMode) => void;
+  token: string;
+}) {
+  const [options, setOptions] = useState<ProviderOption[]>(STATIC_PROVIDERS);
+  const [url, setUrl] = useState(live.status?.providerUrl ?? 'ws://localhost:21213/');
+  const [msg, setMsg] = useState<string | null>(null);
+  const current: ProviderId = mode === 'SIMULATION' ? 'none' : (live.status?.providerId ?? 'none');
+  useEffect(() => {
+    if (!token) return;
+    adminApi
+      .providers()
+      .then((r) => setOptions(r.providers))
+      .catch(() => undefined);
+  }, [token]);
+  const choose = async (id: ProviderId, withUrl?: string) => {
+    setMsg(null);
+    try {
+      await adminApi.setProvider(id, id === 'tikfinity' ? withUrl : undefined);
+      setMode(id === 'none' ? 'SIMULATION' : 'TIKTOK_LIVE');
+    } catch (e) {
+      if (id === 'none') setMode('SIMULATION'); // simulação funciona sem servidor
+      setMsg((e as Error).message);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2 rounded-2xl bg-white/[0.04] p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-2 text-white/60">Provedor:</span>
+        {options.map((o) => (
+          <button
+            key={o.id}
+            disabled={!o.available}
+            title={o.note}
+            onClick={() => choose(o.id, url)}
+            className={`rounded-xl px-4 py-2 font-bold ${
+              current === o.id ? 'bg-amber-400 text-black' : o.available ? 'bg-white/10 hover:bg-white/20' : 'cursor-not-allowed bg-white/5 text-white/30'
+            }`}
+          >
+            {o.label}
+            {!o.available && ' (indisponível)'}
+          </button>
+        ))}
+      </div>
+      {current === 'tikfinity' && (
+        <label className="flex items-center gap-3 text-[20px]">
+          <span className="w-56 text-white/60">WebSocket do TikFinity</span>
+          <input value={url} onChange={(e) => setUrl(e.target.value)} className="flex-1 rounded-xl bg-white/10 px-3 py-1 outline-none" />
+          <button className="rounded-xl bg-white/10 px-3 py-1 hover:bg-white/20" onClick={() => choose('tikfinity', url)}>
+            Aplicar
+          </button>
+        </label>
+      )}
+      <span className="text-[16px] text-white/40">
+        Modo atual: {mode === 'SIMULATION' ? 'SIMULAÇÃO (eventos fictícios identificados)' : 'TIKTOK LIVE (somente eventos reais)'}
+      </span>
+      {msg && <span className="text-[18px] text-rose-200">{msg}</span>}
+    </div>
+  );
+}
+
 function fmtTime(t?: number) {
   return t ? new Date(t).toLocaleTimeString('pt-BR') : '—';
 }
@@ -109,9 +181,10 @@ function TikTokPanel({ live }: { live: LiveController }) {
     }
   };
   const rows: Array<[string, string]> = [
-    ['Servidor', live.socketState === 'open' ? 'conectado' : live.socketState === 'failed' ? 'indisponível' : live.socketState],
+    ['Servidor local', live.socketState === 'open' ? 'conectado' : live.socketState === 'failed' ? 'indisponível' : live.socketState],
     ['Provedor', s ? `${s.provider} — ${s.providerAvailable ? 'disponível' : 'indisponível'}` : '—'],
-    ['Status', s ? CONNECTION_LABEL[s.state] : '—'],
+    [s?.providerId === 'tikfinity' ? 'Conexão com o TikFinity' : 'Conexão', s ? CONNECTION_LABEL[s.state] : '—'],
+    ['Transmissão TikTok', s?.streamState ? STREAM_LABEL[s.streamState] : '—'],
     ['Espectadores', s?.viewerCount !== undefined ? String(s.viewerCount) : '—'],
     ['Sala (room id)', s?.roomId ?? '—'],
     ['Conectado às', fmtTime(s?.connectedAt)],
@@ -123,15 +196,27 @@ function TikTokPanel({ live }: { live: LiveController }) {
     <div className="flex flex-col gap-4">
       <h3 className="text-[28px] font-black">TikTok LIVE</h3>
       {s?.providerNote && <p className="rounded-xl bg-amber-400/10 p-3 text-[18px] text-amber-100/80">{s.providerNote}</p>}
-      <label className="flex items-center gap-3">
-        <span className="w-56 text-white/60">@username</span>
+      {s?.needsUsername !== false ? (
+        <label className="flex items-center gap-3">
+          <span className="w-56 text-white/60">@username</span>
+          <input
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            placeholder="@perfil"
+            maxLength={25}
+            className="flex-1 rounded-xl bg-white/10 px-4 py-2 outline-none"
+          />
+        </label>
+      ) : (
+        <p className="text-[18px] text-white/50">O TikFinity usa a conta conectada no próprio aplicativo — não é preciso informar @username.</p>
+      )}
+      <label className="flex items-center gap-2 text-[18px] text-white/70">
         <input
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          placeholder="@perfil"
-          maxLength={25}
-          className="flex-1 rounded-xl bg-white/10 px-4 py-2 outline-none"
+          type="checkbox"
+          checked={live.unverifiedPolicy === 'simulate'}
+          onChange={(e) => live.setUnverifiedPolicy(e.target.checked ? 'simulate' : 'ignore')}
         />
+        Aplicar eventos de origem não confirmada (ex.: testes do TikFinity) como SIMULADOS
       </label>
       <div className="flex gap-3">
         <button className="rounded-xl bg-emerald-500/80 px-5 py-2 font-bold hover:bg-emerald-500" onClick={() => run(() => adminApi.connect(username))}>

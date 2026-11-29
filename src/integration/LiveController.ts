@@ -48,6 +48,12 @@ const IGNORE_LABEL: Record<string, string> = {
  */
 export class LiveController {
   mode: LiveMode = 'SIMULATION';
+  /**
+   * Eventos com origem NÃO confirmada (ex.: teste do TikFinity):
+   * 'ignore' (padrão) = só registra; 'simulate' = aplica como SIMULADO.
+   * Nunca são tratados como REAIS.
+   */
+  unverifiedPolicy: 'ignore' | 'simulate' = 'ignore';
   status: ConnectionStatus | null = null;
   socketState: SocketState = 'idle';
   catalog: GiftCatalogEntry[] = [];
@@ -155,8 +161,28 @@ export class LiveController {
     }
   }
 
+  setUnverifiedPolicy(p: 'ignore' | 'simulate') {
+    this.unverifiedPolicy = p;
+    this.log(
+      'SYSTEM',
+      'origem',
+      p === 'simulate'
+        ? 'Eventos de origem não confirmada serão aplicados como SIMULADOS.'
+        : 'Eventos de origem não confirmada serão apenas registrados.',
+      'info',
+    );
+  }
+
   /** Aplica um evento normalizado (REAL no modo LIVE, ou SIMULATED em testes). */
   processEvent(ev: NormalizedLiveEvent) {
+    if (ev.unverified) {
+      // Nunca vira REAL. Contagem de espectadores pode ser exibida mesmo assim.
+      ev = { ...ev, origin: 'SIMULATED' };
+      if (this.unverifiedPolicy === 'ignore' && ev.type !== 'viewers') {
+        this.log('SIMULATED', ev.type, `${describeNormalized(ev)} — origem não confirmada (teste?); ignorado`, 'ignored');
+        return;
+      }
+    }
     const origin = ev.origin;
     switch (ev.type) {
       case 'gift': {

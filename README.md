@@ -1,7 +1,7 @@
 # Snake Live AI
 
 Jogo da cobrinha 100% autônomo para transmissões verticais (1080x1920) no TikTok.
-A integração real com o TikTok ainda não existe; os eventos da live são simulados.
+Eventos da LIVE: modo simulação ou provedor real (TikFinity, recomendado) via backend local — veja [docs/TIKTOK_LIVE.md](docs/TIKTOK_LIVE.md).
 
 ## Comandos
 
@@ -43,7 +43,7 @@ tests/           engine, ai, naturalSpawn, audio, visual, integration, lowerHalf
 scripts/         simLib.ts (métricas), simulate.ts (relatório)
 ```
 
-A integração com o TikTok vai ficar assim: um servidor Node.js lê os eventos da live e os envia por WebSocket. No cliente, uma classe `WebSocketLiveSource` implementa `LiveEventSource` e é passada para `LiveBridge.connect()`. O motor e a IA não mudam.
+Integração com o TikTok: o servidor Node (`server/`, `npm run server`) lê os eventos do provedor escolhido (TikFinity, conector ou nenhum) e os envia por WebSocket ao jogo. O motor e a IA não mudam. Detalhes e passo a passo em [docs/TIKTOK_LIVE.md](docs/TIKTOK_LIVE.md).
 
 ## Bombas e pontuação (v1.2)
 

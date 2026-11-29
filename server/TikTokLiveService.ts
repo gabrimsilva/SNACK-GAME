@@ -6,6 +6,7 @@ import {
   type GiftCatalogEntry,
   type HistoryEntry,
   type NormalizedLiveEvent,
+  type ProviderId,
 } from '../src/integration/liveProtocol';
 import { StreamOfflineError, type LiveProvider } from './providers/LiveProvider';
 
@@ -22,6 +23,8 @@ export interface ServiceOptions {
   /** Silêncio máximo (sem nenhum evento) antes de considerar a conexão morta. */
   healthTimeoutMs: number;
   healthCheckMs: number;
+  /** Sem eventos confirmados por este tempo, a transmissão volta a "sem dados". */
+  streamIdleMs: number;
 }
 
 export const DEFAULT_SERVICE_OPTIONS: ServiceOptions = {
@@ -32,6 +35,7 @@ export const DEFAULT_SERVICE_OPTIONS: ServiceOptions = {
   offlineMaxPolls: 120,
   healthTimeoutMs: 180_000,
   healthCheckMs: 15_000,
+  streamIdleMs: 180_000,
 };
 
 type Log = Omit<HistoryEntry, 'id'>;
@@ -63,12 +67,43 @@ export class TikTokLiveService {
   readonly counters = { forwarded: 0, duplicates: 0, connects: 0 };
 
   constructor(
-    private readonly provider: LiveProvider,
+    private provider: LiveProvider,
     options: Partial<ServiceOptions> = {},
+    providerId: ProviderId = 'none',
+    providerUrl?: string,
   ) {
     this.opts = { ...DEFAULT_SERVICE_OPTIONS, ...options };
-    this.status = { state: 'DISCONNECTED', provider: provider.name, providerAvailable: false };
+    this.status = {
+      state: 'DISCONNECTED',
+      provider: provider.name,
+      providerId,
+      providerUrl,
+      providerAvailable: false,
+      needsUsername: provider.needsUsername !== false,
+      streamState: 'UNKNOWN',
+    };
     void this.refreshAvailability();
+  }
+
+  /** Troca o provedor ativo (desconecta o anterior antes). */
+  async setProvider(provider: LiveProvider, providerId: ProviderId, providerUrl?: string): Promise<ConnectionStatus> {
+    await this.disconnect('troca de provedor');
+    this.provider = provider;
+    this.set({
+      provider: provider.name,
+      providerId,
+      providerUrl,
+      needsUsername: provider.needsUsername !== false,
+      username: undefined,
+      roomId: undefined,
+      viewerCount: undefined,
+      streamState: 'UNKNOWN',
+      lastVerifiedEventAt: undefined,
+      lastEventSummary: undefined,
+    });
+    await this.refreshAvailability();
+    this.log('provedor', `Provedor selecionado: ${provider.name}.`);
+    return this.getStatus();
   }
 
   // ---------------------------------------------------------------- ouvintes
@@ -86,7 +121,12 @@ export class TikTokLiveService {
   }
 
   getStatus(): ConnectionStatus {
-    return { ...this.status };
+    const s = { ...this.status };
+    // Transmissão: "recebendo" só enquanto chegam eventos com origem confirmada.
+    if (s.streamState === 'RECEIVING' && Date.now() - (s.lastVerifiedEventAt ?? 0) > this.opts.streamIdleMs) {
+      s.streamState = 'UNKNOWN';
+    }
+    return s;
   }
 
   private set(patch: Partial<ConnectionStatus>) {
@@ -114,7 +154,9 @@ export class TikTokLiveService {
 
   /** Conecta à LIVE de `@username`. Chamadas repetidas não duplicam conexões. */
   async connect(rawUsername: string): Promise<ConnectionStatus> {
-    const username = normalizeUsername(rawUsername);
+    // TikFinity: usa a conta já conectada no app — não precisa de @username.
+    const needsUser = this.provider.needsUsername !== false;
+    const username = needsUser ? normalizeUsername(rawUsername) : normalizeUsername(rawUsername) ?? 'tikfinity';
     if (!username) {
       this.setState('ERROR', { error: 'Usuário inválido. Use o @username do perfil.' });
       return this.getStatus();
@@ -132,7 +174,15 @@ export class TikTokLiveService {
     const gen = ++this.generation;
     this.attempts = 0;
     this.offlinePolls = 0;
-    this.set({ username, roomId: undefined, connectedAt: undefined, error: undefined, viewerCount: undefined });
+    this.set({
+      username,
+      roomId: undefined,
+      connectedAt: undefined,
+      error: undefined,
+      viewerCount: undefined,
+      streamState: 'UNKNOWN',
+      lastVerifiedEventAt: undefined,
+    });
     await this.attempt(gen, 'CONNECTING');
     return this.getStatus();
   }
@@ -209,7 +259,13 @@ export class TikTokLiveService {
         nextRetryInMs: undefined,
         attempt: undefined,
       });
-      this.log('conexão', `Conectado à LIVE de @${username}${info.roomId ? ` (sala ${info.roomId})` : ''}.`, 'ok');
+      this.log(
+        'conexão',
+        this.provider.needsUsername === false
+          ? `Conectado ao ${this.provider.name}.`
+          : `Conectado à LIVE de @${username}${info.roomId ? ` (sala ${info.roomId})` : ''}.`,
+        'ok',
+      );
       this.startHealth(gen);
     } catch (err) {
       if (gen !== this.generation) return;
@@ -243,6 +299,7 @@ export class TikTokLiveService {
 
   private startHealth(gen: number) {
     if (this.health) clearInterval(this.health);
+    if (this.provider.silenceIsNormal) return; // silêncio é normal (ex.: TikFinity sem LIVE)
     this.health = setInterval(() => {
       if (gen !== this.generation || this.status.state !== 'CONNECTED') return;
       const idle = Date.now() - (this.status.lastEventAt ?? 0);
@@ -267,8 +324,15 @@ export class TikTokLiveService {
     if (this.seen.size > 5000) {
       for (const [id, t] of this.seen) if (now - t > 10 * 60_000) this.seen.delete(id);
     }
-    const patch: Partial<ConnectionStatus> = { lastEventAt: now, lastEventSummary: describeNormalized(e) };
+    const patch: Partial<ConnectionStatus> = {
+      lastEventAt: now,
+      lastEventSummary: `${describeNormalized(e)}${e.unverified ? ' (origem não confirmada)' : ''}`,
+    };
     if (e.type === 'viewers') patch.viewerCount = e.viewerCount;
+    if (!e.unverified && e.origin === 'REAL') {
+      patch.lastVerifiedEventAt = now;
+      patch.streamState = 'RECEIVING';
+    }
     this.set(patch);
     this.counters.forwarded++;
     for (const fn of this.eventListeners) fn(e);
@@ -288,7 +352,7 @@ export class TikTokLiveService {
     this.generation++; // não reconecta automaticamente após o fim da live
     this.clearTimers();
     void this.provider.disconnect().catch(() => undefined);
-    this.setState('STREAM_ENDED', { nextRetryInMs: undefined });
+    this.setState('STREAM_ENDED', { nextRetryInMs: undefined, streamState: 'ENDED' });
     this.log('fim', 'A transmissão foi encerrada.', 'info');
   }
 }

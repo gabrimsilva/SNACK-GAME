@@ -1,15 +1,17 @@
-# Integração TikTok LIVE (Fase 2)
+# Integração TikTok LIVE (Fase 2 e 2b — TikFinity)
 
 ## Situação do acesso à plataforma
 
 | Opção | Situação |
 |---|---|
+| **TikFinity** (Fase 2b, recomendado) | Aplicativo desktop de terceiros que se conecta à sua LIVE e publica os eventos numa API WebSocket **local** (`ws://localhost:21213/`, [documentação](https://tikfinity.zerody.one/tiktok/dapi)). O Snake só lê esse WebSocket: nenhuma biblioteca extra, nenhuma credencial no Snake. Exige o TikFinity Desktop aberto **no mesmo computador**. |
 | **API oficial do TikTok** para eventos de LIVE (presentes, curtidas, comentários) | Até onde foi possível verificar, não há uma API pública aberta a desenvolvedores em geral; o acesso existe em programas restritos a parceiros. **Confirme no TikTok for Developers antes de transmitir.** |
 | **`tiktok-live-connector`** (npm, v2.5.0) | **Não oficial.** Lê o protocolo interno de LIVE e usa um serviço de assinatura de terceiros (dependência `tiktok-live-api-sdk`). Licença **AGPL-3.0-only**: se o software for distribuído ou oferecido como serviço, o código combinado precisa ser aberto. Pode conflitar com os Termos do TikTok (coleta automatizada) e parar de funcionar a qualquer mudança da plataforma. |
 
 Por isso a biblioteca **não é instalada** pelo projeto. A integração foi feita com um provedor plugável:
 
 - `LIVE_PROVIDER=none` (padrão): o jogo funciona no modo simulação.
+- `LIVE_PROVIDER=tikfinity`: lê os eventos do TikFinity Desktop (veja [Conectar pelo TikFinity](#conectar-pelo-tikfinity)).
 - `LIVE_PROVIDER=connector`: ativa o adaptador opcional. Instale a biblioteca à parte, por sua conta e risco: `npm install tiktok-live-connector`.
 - Quando houver acesso oficial, basta criar outro provedor (implementando `server/providers/LiveProvider.ts`); o resto não muda.
 
@@ -49,11 +51,62 @@ src/ (jogo, navegador)
 | `ADMIN_TOKEN` | gerado a cada execução e exibido no console | protege as rotas administrativas |
 | `SNAKE_SERVER_HOST` / `SNAKE_SERVER_PORT` | `127.0.0.1` / `8787` | servidor só local por padrão |
 | `ALLOWED_ORIGINS` | `http://localhost:5173,…` | origens aceitas (bloqueia chamadas vindas de outros sites) |
-| `LIVE_PROVIDER` | `none` | `none` ou `connector` |
+| `LIVE_PROVIDER` | `none` | provedor inicial: `none`, `tikfinity` ou `connector` (pode ser trocado no painel) |
+| `TIKFINITY_URL` | `ws://localhost:21213/` | endereço do WebSocket do TikFinity (só `ws://`/`wss://` em localhost) |
 | `TIKTOK_SIGN_API_KEY` | vazio | chave do serviço de assinatura, se o conector exigir |
 | `GIFT_MAPPING_FILE` | `server/data/gift-mapping.local.json` | cadastro de presentes (fora do git) |
 
-## Conectar uma conta
+## Conectar pelo TikFinity
+
+### Passo a passo
+
+1. **TikFinity Desktop:** instale e abra o aplicativo neste computador (o mesmo em que roda o Snake). Dentro dele, conecte sua conta TikTok e inicie/aguarde a LIVE — o login é feito no próprio TikFinity; o Snake nunca pede senha.
+2. **Snake:** em dois terminais, na pasta do projeto:
+   - `npm run server` → deve mostrar `token administrativo carregado do .env (não exibido)`;
+   - `npm run dev` → abra `http://localhost:5173`.
+3. **Token:** abra o arquivo `.env` (só no seu computador), copie o valor de `ADMIN_TOKEN` e cole em ⚙ **Config. → Token do servidor**. O token fica apenas na sessão da aba.
+4. **Provedor:** em **Provedor**, clique em **TikFinity**. O modo muda para **TIKTOK LIVE**. Se o TikFinity usa outra porta, edite **WebSocket do TikFinity** e clique em **Aplicar**.
+5. **Conectar:** na aba **TikTok LIVE**, clique em **Conectar** (não há campo de @username: vale a conta conectada no TikFinity). Confira os dois status, que são independentes:
+   - **Conexão com o TikFinity:** Conectado / Reconectando / Erro — diz se o Snake alcança o aplicativo;
+   - **Transmissão TikTok:** "Sem dados da transmissão ainda" → "Recebendo eventos da transmissão" quando chega o primeiro evento confirmado (volta a "Sem dados…" após 3 min sem eventos confirmados) → "Transmissão encerrada".
+6. **Presentes:** quando espectadores enviarem presentes, abra a aba **Presentes** e clique em **↻ Atualizar catálogo**. O TikFinity não fornece uma lista completa de presentes, por isso o catálogo contém **somente os presentes já observados nesta sessão** (ID, nome, imagem e valor reais). Vincule cada referência (Rosa, Donut…), revise a quantidade, marque **ativo** e clique em **Salvar**. Dica: peça a alguém para enviar uma Rosa logo no início, ou envie você mesmo de outra conta.
+7. **Transmitir:** use **Modo live** (esconde os controles) ou `http://localhost:5173/?live=1` como fonte de navegador/captura de janela no OBS ou no TikTok LIVE Studio.
+
+Se aparecer **"TikFinity não encontrado em ws://localhost:21213/ — abra o TikFinity Desktop neste computador."**, o aplicativo está fechado ou em outra porta. O Snake continua tentando sozinho (2, 4, 8… s) e o jogo segue normalmente.
+
+### Formato e normalização
+
+O TikFinity envia `{"event": "<tipo>", "data": {…}}`, com `data` no formato do TikTok-Live-Connector. O provedor (`server/providers/TikFinityProvider.ts`) converte para o protocolo interno, sem inventar campos:
+
+| Evento TikFinity | Interno | Campos usados |
+|---|---|---|
+| `gift` | `gift` | `giftId`, `giftName`, `repeatCount` (acumulado), `repeatEnd`, `giftType` (1 = combo), `groupId`, `diamondCount`, `giftPictureUrl` |
+| `like` | `like` | `likeCount`, `totalLikeCount` |
+| `chat` | `chat` | `comment` |
+| `follow` / `share` / `subscribe` | idem | — |
+| `roomUser` | `viewers` | `viewerCount` |
+
+Em todos: `userId`, `uniqueId`, `nickname`, `profilePictureUrl`, `msgId`, `createTime` (segundos → ms). Campo ausente fica ausente (ex.: sem `diamondCount`, o valor do presente fica vazio).
+
+### Eventos de teste (origem não confirmada)
+
+A documentação do TikFinity não informa como distinguir um evento de teste de um real. Por isso:
+
+- um evento só é **REAL** quando traz `msgId`, `createTime` e `userId` (marcadores de mensagem da transmissão);
+- sem eles, é marcado como **origem não confirmada**: nunca entra como REAL, nunca conta no ranking real;
+- por padrão esses eventos são **apenas registrados** no histórico ("origem não confirmada (teste?); ignorado");
+- para ensaiar com os testes do TikFinity, marque **"Aplicar eventos de origem não confirmada (ex.: testes do TikFinity) como SIMULADOS"** — eles geram itens identificados como SIMULADO.
+
+> Um teste do TikFinity que imite todos os marcadores seria indistinguível de um evento real; nesse caso, não deixe testes ligados durante a transmissão.
+
+### Garantias mantidas
+
+- **Idempotência:** `eventId = tf:<tipo>:<msgId>`; mensagens repetidas são descartadas no servidor e no jogo.
+- **Combos:** só a diferença do `repeatCount` acumulado vira item; fim de combo repetido não duplica.
+- **Queda/fechamento do TikFinity:** reconexão com espera progressiva; o silêncio (LIVE parada) não força reconexão.
+- **Separação real × simulado:** no modo TIKTOK LIVE só eventos REAL aplicam itens e entram no ranking.
+
+## Conectar uma conta (conector não oficial)
 
 1. Configure o provedor, conforme as seções acima.
 2. Na aba **TikTok LIVE**:
@@ -104,8 +157,15 @@ src/ (jogo, navegador)
 
 ## Validações que dependem de uma transmissão real
 
-Os testes automatizados usam um provedor simulado. Ainda falta validar numa LIVE real:
+Os testes automatizados usam um provedor simulado e um servidor WebSocket local que imita o TikFinity. **A integração real não está validada** até receber eventos de uma transmissão efetiva. Falta validar numa LIVE real:
 
+**TikFinity**
+1. Se os eventos reais trazem `msgId`, `createTime` e `userId` (senão seriam tratados como origem não confirmada) e se os testes do TikFinity chegam sem eles.
+2. Os campos reais de presente e combo (`giftType`, `repeatCount`, `repeatEnd`, `groupId`, `diamondCount`, `giftPictureUrl`).
+3. Se `createTime` chega em segundos ou milissegundos (os dois são aceitos).
+4. A frequência de `roomUser` e a reconexão quando o TikFinity é fechado/reaberto durante a LIVE.
+
+**Conector**
 1. O formato real dos eventos do conector: campos de presente, combo (`giftType`, `repeatEnd`, `groupId`), foto e `msgId`.
 2. O catálogo real (`fetchAvailableGifts`): IDs, nomes, imagens e valores.
 3. Se os eventos históricos são de fato descartados com `processInitialData: false`.

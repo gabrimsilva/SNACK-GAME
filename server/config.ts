@@ -10,8 +10,10 @@ export interface ServerConfig {
   adminTokenGenerated: boolean;
   /** Origens permitidas para o painel (além de requisições sem Origin). */
   allowedOrigins: string[];
-  /** Provedor de eventos: none | connector. */
-  provider: 'none' | 'connector';
+  /** Provedor de eventos inicial: none | tikfinity | connector. */
+  provider: 'none' | 'tikfinity' | 'connector';
+  /** Endereço da API WebSocket do TikFinity (somente localhost). */
+  tikfinityUrl: string;
   /** Chave opcional do serviço de assinatura usado pelo conector (se exigido). */
   signApiKey?: string;
   mappingFile: string;
@@ -34,7 +36,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
-    provider: env.LIVE_PROVIDER === 'connector' ? 'connector' : 'none',
+    provider: env.LIVE_PROVIDER === 'connector' ? 'connector' : env.LIVE_PROVIDER === 'tikfinity' ? 'tikfinity' : 'none',
+    tikfinityUrl: env.TIKFINITY_URL?.trim() || 'ws://localhost:21213/',
     signApiKey: env.TIKTOK_SIGN_API_KEY?.trim() || undefined,
     mappingFile: resolve(env.GIFT_MAPPING_FILE ?? 'server/data/gift-mapping.local.json'),
   };
