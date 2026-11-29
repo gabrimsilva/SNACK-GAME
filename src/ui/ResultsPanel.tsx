@@ -52,6 +52,9 @@ export function ResultsPanel({ results, remainingMs, totalMs, onNext }: Props) {
         <div className={`text-center text-[64px] font-black leading-none tracking-wide ${results.victory ? 'title-gold' : 'text-rose-300'}`}>
           {results.title}
         </div>
+        {results.origin === 'SIMULATED' && (results.topSupporters.length > 0 || results.topLikes.length > 0) && (
+          <div className="-mt-2 text-center text-[18px] font-bold tracking-[0.3em] text-sky-300/70">DADOS SIMULADOS</div>
+        )}
 
         <div className="grid grid-cols-3 gap-4">
           <Stat label="Tempo" value={formatTime(results.timeMs)} />

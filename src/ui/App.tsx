@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { AdminDrawer } from './AdminDrawer';
 import { ControlPanel } from './ControlPanel';
+import { ViewerHighlight } from './ViewerHighlight';
 import { EventFeed } from './EventFeed';
 import { FlowOverlay } from './FlowOverlay';
 import { Stage } from './Stage';
@@ -27,11 +29,20 @@ export function App() {
     resultsTotalMs,
     calmEffects,
     toggleCalmEffects,
+    live,
+    tracker,
+    liveMode,
+    setLiveMode,
+    highlight,
   } = useGameEngine(BOARD_PIXELS, showPath);
+  const [adminOpen, setAdminOpen] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setStreamMode(false);
+      if (e.key === 'Escape') {
+        setStreamMode(false);
+        setAdminOpen(false);
+      }
       if (e.key === ' ') dispatch({ type: 'TOGGLE_PAUSE' });
     };
     window.addEventListener('keydown', onKey);
@@ -48,7 +59,7 @@ export function App() {
             <p className="mt-3 text-[26px] text-white/50">Mande presentes para alimentar a cobrinha 🍎</p>
           </div>
           <div className="flex flex-col items-end gap-2">
-            <span className={`rounded-xl px-4 py-1.5 text-[24px] font-black tracking-widest ${liveOn ? 'live-pulse bg-rose-600' : 'bg-white/10 text-white/50'}`}>
+            <span className={`rounded-xl px-4 py-1.5 text-[24px] font-black tracking-widest ${liveOn || live.status?.state === 'CONNECTED' ? 'live-pulse bg-rose-600' : 'bg-white/10 text-white/50'}`}>
               ● LIVE
             </span>
             <span className="text-[20px] text-white/40">recorde: {hud.bestLength}</span>
@@ -90,9 +101,13 @@ export function App() {
 
         {/* Rodapé */}
         <div className="mt-10 flex flex-1 flex-col gap-5 overflow-hidden">
-          <EventFeed items={feed} rows={streamMode ? 7 : 2} />
+          <ViewerHighlight item={highlight} />
+          <EventFeed items={feed} rows={streamMode ? 6 : 2} />
           {!streamMode && (
             <ControlPanel
+              liveMode={liveMode}
+              mappings={live.mappings}
+              onAdmin={() => setAdminOpen(true)}
               hud={hud}
               dispatch={dispatch}
               liveOn={liveOn}
@@ -105,6 +120,9 @@ export function App() {
           )}
         </div>
       </div>
+      {adminOpen && !streamMode && (
+        <AdminDrawer live={live} tracker={tracker} mode={liveMode} setMode={setLiveMode} onClose={() => setAdminOpen(false)} />
+      )}
       {streamMode && (
         <button
           onClick={() => setStreamMode(false)}

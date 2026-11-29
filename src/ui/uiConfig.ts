@@ -23,4 +23,6 @@ export const UI_CONFIG = {
   } as Record<SoundKind, number>,
   /** Quantos participantes em cada ranking do painel de resultados. */
   rankingSize: 5,
+  /** Tempo de cada destaque de espectador (ms). */
+  highlightDurationMs: 3200,
 };

@@ -12,17 +12,20 @@
     "typecheck": "tsc -b --noEmit",
     "bench": "vite-node scripts/simulate.ts",
     "sim": "vite-node scripts/simulate.ts",
-    "apples": "vite-node scripts/measureApples.ts"
+    "apples": "vite-node scripts/measureApples.ts",
+    "server": "vite-node server/index.ts"
   },
   "dependencies": {
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "ws": "^8.18.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.10",
     "@types/node": "^22.15.30",
     "@types/react": "^18.3.23",
     "@types/react-dom": "^18.3.7",
+    "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^4.5.2",
     "tailwindcss": "^4.1.10",
     "typescript": "^5.8.3",

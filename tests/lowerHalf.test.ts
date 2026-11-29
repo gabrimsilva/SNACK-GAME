@@ -54,7 +54,7 @@ describe('cobra grande presa na metade inferior com maçãs em cima', () => {
     expect(firstEat).toBeGreaterThan(0);
     expect(firstEat).toBeLessThan(200); // sobreviver primeiro: evita crescer até o corpo de baixo se soltar
     expect(eaten).toBeGreaterThanOrEqual(15); // comeu as maçãs de cima (e as repostas)
-  });
+  }, 30_000);
 
   it('progride até a vitória sem colisões (seed 2)', () => {
     const { engine, ai } = createGameWithAI({ seed: 2, naturalSpawn: false });

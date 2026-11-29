@@ -1,4 +1,5 @@
 import type { EndReason } from '../engine/types';
+import type { LiveOrigin } from './liveProtocol';
 import type { SupporterEntry, SupporterTracker } from './supporters';
 
 /** Resumo da rodada vindo do motor (evento gameOver). */
@@ -20,6 +21,8 @@ export interface RoundResults extends RoundSummary {
   topSupporter: SupporterEntry | null;
   topSupporters: SupporterEntry[];
   topLikes: SupporterEntry[];
+  /** Origem dos rankings exibidos (REAL na LIVE; SIMULATED em testes). */
+  origin: LiveOrigin;
 }
 
 export function buildRoundResults(summary: RoundSummary, tracker: SupporterTracker, limit = 5): RoundResults {
@@ -31,5 +34,6 @@ export function buildRoundResults(summary: RoundSummary, tracker: SupporterTrack
     topSupporter: tracker.topSupporter(),
     topSupporters: tracker.topSupporters(limit),
     topLikes: tracker.topLikes(limit),
+    origin: tracker.activeOrigin,
   };
 }
