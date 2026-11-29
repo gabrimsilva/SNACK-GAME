@@ -1,0 +1,110 @@
+@import 'tailwindcss';
+
+:root {
+  color-scheme: dark;
+  font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  background: #05070c;
+}
+
+.stage-bg {
+  background:
+    radial-gradient(1200px 700px at 50% 0%, rgba(255, 190, 40, 0.1), transparent 60%),
+    radial-gradient(900px 600px at 50% 100%, rgba(239, 68, 68, 0.08), transparent 60%),
+    linear-gradient(180deg, #0a0e17 0%, #070a11 100%);
+}
+
+.title-gold {
+  background: linear-gradient(180deg, #fff1a8 0%, #ffd23f 45%, #e09a00 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 18px rgba(255, 190, 40, 0.35));
+}
+
+.board-frame {
+  background: linear-gradient(145deg, rgba(255, 210, 63, 0.55), rgba(255, 210, 63, 0.05) 40%, rgba(239, 68, 68, 0.35));
+  box-shadow:
+    0 0 60px rgba(255, 190, 40, 0.18),
+    0 30px 80px rgba(0, 0, 0, 0.6);
+}
+
+.live-pulse {
+  animation: live-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes live-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.6);
+  }
+  50% {
+    box-shadow: 0 0 0 14px rgba(225, 29, 72, 0);
+  }
+}
+
+.fade-in {
+  animation: fade-in 0.35s ease-out;
+}
+
+.feed-in {
+  animation: feed-in 0.3s ease-out;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes feed-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+
+/* ---- v1.3: fluxo da partida ---- */
+.get-ready {
+  animation: get-ready 1.2s ease-in-out infinite;
+}
+@keyframes get-ready {
+  0%, 100% { opacity: 0.75; transform: scale(0.98); }
+  50% { opacity: 1; transform: scale(1.03); }
+}
+.count-pop {
+  animation: count-pop 0.6s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  text-shadow: 0 6px 30px rgba(0, 0, 0, 0.6);
+}
+@keyframes count-pop {
+  from { opacity: 0; transform: scale(1.8); }
+  to { opacity: 1; transform: scale(1); }
+}
+.dim-in {
+  animation: dim-in 0.7s ease-out both;
+}
+@keyframes dim-in {
+  from { opacity: 0; }
+}
+.dim-out {
+  animation: dim-out 0.4s ease-in both;
+}
+@keyframes dim-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.results-in {
+  animation: results-in 0.45s ease-out both;
+}
+@keyframes results-in {
+  from { opacity: 0; transform: scale(0.96); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .get-ready, .count-pop, .results-in { animation: none; }
+}

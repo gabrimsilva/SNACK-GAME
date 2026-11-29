@@ -1,0 +1,58 @@
+import type { HudSnapshot } from './useGameEngine';
+
+export function formatTime(ms: number): string {
+  const total = Math.floor(ms / 1000);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function Card({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent: string }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border border-white/10 bg-white/[0.04] py-5 shadow-lg backdrop-blur">
+      <span className="text-[22px] font-semibold uppercase tracking-[0.18em] text-white/50">{label}</span>
+      <span className={`mt-1 text-[64px] font-black leading-none tabular-nums ${accent}`}>{value}</span>
+      {sub && <span className="mt-2 text-[20px] text-white/40 tabular-nums">{sub}</span>}
+    </div>
+  );
+}
+
+export function StatsBar({ hud }: { hud: HudSnapshot }) {
+  const fill = Math.round((hud.length / hud.boardSize) * 100);
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex gap-4">
+        <Card label="Vitórias" value={String(hud.wins)} accent="text-emerald-400" />
+        <Card label="Tempo" value={formatTime(hud.timeMs)} sub={`partida #${hud.round}`} accent="text-amber-300" />
+        {/* Itens ATIVOS no tabuleiro agora (não a pontuação) */}
+        <Card label="Maçãs" value={String(hud.apples)} sub="no campo" accent="text-red-400" />
+        <Card label="Bombas" value={String(hud.bombs)} sub="no campo" accent="text-orange-300" />
+      </div>
+      <div className="flex items-center gap-3 whitespace-nowrap text-[22px] text-white/70">
+        <Chip>
+          🐍 <b className="text-amber-300 tabular-nums">{hud.length}</b>/{hud.boardSize} ({fill}%)
+        </Chip>
+        {hud.giftApples + hud.giftBombs > 0 && (
+          <Chip>
+            🎁 🍎{hud.giftApples} 💣{hud.giftBombs}
+          </Chip>
+        )}
+        {hud.queuedApples + hud.queuedBombs > 0 && (
+          <Chip>
+            ⏳ fila 🎁 🍎{hud.queuedApples} 💣{hud.queuedBombs}
+          </Chip>
+        )}
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-white/10">
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-[width] duration-200"
+          style={{ width: `${fill}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function Chip({ children }: { children: React.ReactNode }) {
+  return <span className="rounded-full border border-white/10 bg-white/[0.05] px-4 py-1.5">{children}</span>;
+}
