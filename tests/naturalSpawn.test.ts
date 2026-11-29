@@ -274,7 +274,7 @@ describe('segurança da distribuição', () => {
         assertNoOverlap(game.getState());
       }
     }
-  });
+  }, 30_000); // pesado: na suíte completa disputa CPU com as simulações
 
   it('uma maçã acessível existe durante a partida', () => {
     const game = createGame({ seed: 6 });

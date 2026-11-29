@@ -1,21 +1,45 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { AdminDrawer } from './AdminDrawer';
 import { ControlPanel } from './ControlPanel';
 import { ViewerHighlight } from './ViewerHighlight';
 import { EventFeed } from './EventFeed';
 import { FlowOverlay } from './FlowOverlay';
-import { Stage } from './Stage';
+import { Stage, useStageMetrics } from './Stage';
+import { openStreamWindow, streamParams } from './streamWindow';
 import { StatsBar } from './StatsBar';
 import { useGameEngine } from './useGameEngine';
 
+/** Tabuleiro (pixels do palco 1080x1920): normal e modo transmissão (largura total). */
 const BOARD_CSS = 960;
-const BOARD_PIXELS = 1440; // resolução interna maior para nitidez
+const STREAM_BOARD_CSS = 1032;
+/** Limites da resolução interna do canvas (pixels físicos). */
+const CANVAS_MIN_PX = 256;
+const CANVAS_MAX_PX = 4096;
 
+/**
+ * Raiz: o jogo roda numa única janela por vez. Ao abrir a janela exclusiva de
+ * transmissão, esta aba libera o jogo (sem duas partidas simultâneas).
+ */
 export function App() {
-  const [showPath, setShowPath] = useState(false);
-  const [streamMode, setStreamMode] = useState(
-    () => new URLSearchParams(window.location.search).get('live') === '1',
+  const [handedOff, setHandedOff] = useState<Window | null>(null);
+  if (handedOff) return <HandedOff win={handedOff} onReturn={() => setHandedOff(null)} />;
+  return (
+    <Stage>
+      <Game onHandOff={setHandedOff} />
+    </Stage>
   );
+}
+
+function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
+  const [showPath, setShowPath] = useState(false);
+  const [streamMode, setStreamMode] = useState(() => streamParams().live);
+  const { scale, dpr } = useStageMetrics();
+  const boardCss = streamMode ? STREAM_BOARD_CSS : BOARD_CSS;
+  // Canvas 1:1 com os pixels físicos que o tabuleiro ocupa na tela: sem
+  // ampliação (desfoque) nem redução (serrilhado) pelo navegador.
+  const canvasPixels = Math.min(CANVAS_MAX_PX, Math.max(CANVAS_MIN_PX, Math.round(boardCss * scale * dpr)));
+  // Tamanho CSS que corresponde a exatamente `canvasPixels` pixels físicos.
+  const canvasCss = canvasPixels / (scale * dpr);
   const {
     canvasRef,
     hud,
@@ -34,8 +58,36 @@ export function App() {
     liveMode,
     setLiveMode,
     highlight,
-  } = useGameEngine(BOARD_PIXELS, showPath);
+  } = useGameEngine(canvasPixels, boardCss, showPath);
   const [adminOpen, setAdminOpen] = useState(false);
+
+  // Janela de transmissão aberta com ?modo=tiktok já entra no modo TIKTOK LIVE.
+  useEffect(() => {
+    if (streamParams().mode === 'TIKTOK_LIVE') setLiveMode('TIKTOK_LIVE');
+  }, [setLiveMode]);
+
+  const openWindow = () => {
+    const w = openStreamWindow(liveMode);
+    if (w) onHandOff(w);
+    else window.alert('O navegador bloqueou a janela. Permita pop-ups para localhost ou use: npm run janela');
+  };
+
+  // Encaixa o canvas na grade de pixels físicos: com escala fracionária ele
+  // poderia começar em meio pixel e o navegador reamostraria o tabuleiro.
+  useLayoutEffect(() => {
+    const c = canvasRef.current;
+    if (!c) return;
+    c.style.transform = '';
+    const r = c.getBoundingClientRect();
+    const fx = r.left * dpr - Math.round(r.left * dpr);
+    const fy = r.top * dpr - Math.round(r.top * dpr);
+    const k = scale * dpr; // pixels físicos por pixel do palco
+    if (Math.abs(fx) > 0.01 || Math.abs(fy) > 0.01) c.style.transform = `translate(${-fx / k}px, ${-fy / k}px)`;
+  }, [canvasRef, scale, dpr, streamMode, canvasCss]);
+
+  // No modo transmissão: só eventos reais (nada de testes/simulação na tela).
+  const shownFeed = streamMode ? feed.filter((f) => !f.test) : feed;
+  const shownHighlight = streamMode && highlight?.origin !== 'REAL' ? null : highlight;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -50,8 +102,10 @@ export function App() {
   }, [dispatch]);
 
   return (
-    <Stage>
-      <div className="flex h-full flex-col px-[60px] pt-[56px] pb-[48px] text-white">
+    <>
+      <div
+        className={`flex h-full flex-col text-white ${streamMode ? 'px-[24px] pt-[40px] pb-[24px]' : 'px-[60px] pt-[56px] pb-[48px]'}`}
+      >
         {/* Cabeçalho */}
         <header className="mb-8 flex items-center justify-between">
           <div>
@@ -63,7 +117,15 @@ export function App() {
               ● LIVE
             </span>
             <span className="text-[20px] text-white/40">recorde: {hud.bestLength}</span>
+            {!streamMode && (
             <div className="flex items-center gap-2">
+              <button
+                onClick={openWindow}
+                className="rounded-lg bg-white/10 px-2 py-0.5 text-[18px] text-white/70 hover:bg-white/20"
+                title="Abrir o jogo numa janela exclusiva 9:16 para captura"
+              >
+                ⧉ Janela 9:16
+              </button>
               <button
                 onClick={toggleCalmEffects}
                 className={`rounded-lg px-2 py-0.5 text-[18px] ${calmEffects ? 'bg-white/10 text-white/40' : 'bg-white/10 text-white/70 hover:bg-white/20'}`}
@@ -73,18 +135,19 @@ export function App() {
               </button>
               <AudioControls audio={audio} />
             </div>
+            )}
           </div>
         </header>
 
         <StatsBar hud={hud} />
 
         {/* Tabuleiro */}
-        <div className="relative mt-8 self-center" style={{ width: BOARD_CSS, height: BOARD_CSS }}>
+        <div className="relative mt-8 self-center" style={{ width: boardCss, height: boardCss }}>
           <div className="board-frame absolute -inset-3 rounded-[36px]" />
           <canvas
             ref={canvasRef}
             className="relative block rounded-[26px]"
-            style={{ width: BOARD_CSS, height: BOARD_CSS }}
+            style={{ width: canvasCss, height: canvasCss }}
           />
           <FlowOverlay
             hud={hud}
@@ -100,9 +163,11 @@ export function App() {
         </div>
 
         {/* Rodapé */}
-        <div className={`${streamMode ? 'mt-10' : 'mt-6'} flex flex-1 flex-col gap-4 overflow-hidden`}>
-          <ViewerHighlight item={highlight} />
-          <EventFeed items={feed} rows={streamMode ? 6 : 1} />
+        <div className={`${streamMode ? 'mt-8' : 'mt-6'} flex flex-1 flex-col gap-4 overflow-hidden`}>
+          <ViewerHighlight item={shownHighlight} />
+          <EventFeed items={shownFeed} rows={streamMode ? 2 : 1} placeholder={!streamMode} />
+          {/* Área reservada (destaques futuros / avatar virtual). */}
+          {streamMode && <div data-reserved="avatar" className="min-h-0 flex-1" />}
           {!streamMode && (
             <ControlPanel
               liveMode={liveMode}
@@ -126,13 +191,69 @@ export function App() {
       {streamMode && (
         <button
           onClick={() => setStreamMode(false)}
-          className="absolute right-4 bottom-4 rounded-lg bg-white/5 px-3 py-1 text-[16px] text-white/20 hover:text-white/70"
+          className="absolute right-4 bottom-4 rounded-lg px-3 py-1 text-[16px] text-white/70 opacity-0 hover:bg-white/10 hover:opacity-100"
           title="Sair do modo live (Esc)"
         >
           controles
         </button>
       )}
-    </Stage>
+      {streamParams().fps && <FpsMeter canvasPixels={canvasPixels} />}
+    </>
+  );
+}
+
+/** Aba que entregou o jogo à janela de transmissão. */
+function HandedOff({ win, onReturn }: { win: Window; onReturn: () => void }) {
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    const t = setInterval(() => setClosed(win.closed), 1000);
+    return () => clearInterval(t);
+  }, [win]);
+  return (
+    <div className="stage-bg fixed inset-0 flex flex-col items-center justify-center gap-6 p-8 text-center text-white">
+      <h1 className="title-gold text-5xl font-black">SNAKE LIVE</h1>
+      <p className="max-w-xl text-xl text-white/70">
+        {closed
+          ? 'A janela de transmissão foi fechada.'
+          : 'O jogo está rodando na janela de transmissão. Capture essa janela no TikTok LIVE Studio. Para configurar, pressione Esc nela (mostra os controles).'}
+      </p>
+      <button
+        className="rounded-xl bg-amber-400 px-5 py-2 text-lg font-bold text-black"
+        onClick={() => {
+          if (!win.closed) win.close();
+          onReturn();
+        }}
+      >
+        Trazer o jogo de volta para esta aba
+      </button>
+    </div>
+  );
+}
+
+/** Diagnóstico (?fps=1): quadros por segundo e resolução real do canvas. */
+function FpsMeter({ canvasPixels }: { canvasPixels: number }) {
+  const [fps, setFps] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    let frames = 0;
+    let t0 = performance.now();
+    const tick = (now: number) => {
+      frames++;
+      if (now - t0 >= 1000) {
+        setFps(Math.round((frames * 1000) / (now - t0)));
+        frames = 0;
+        t0 = now;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const dpr = window.devicePixelRatio || 1;
+  return (
+    <div data-fps={fps} className="absolute left-2 top-2 z-50 rounded bg-black/70 px-2 py-1 font-mono text-[16px] text-emerald-300">
+      {fps} FPS · canvas {canvasPixels}px · janela {Math.round(window.innerWidth * dpr)}×{Math.round(window.innerHeight * dpr)} px físicos · dpr {dpr}
+    </div>
   );
 }
 

@@ -70,7 +70,7 @@ src/ (jogo, navegador)
    - **Conexão com o TikFinity:** Conectado / Reconectando / Erro — diz se o Snake alcança o aplicativo;
    - **Transmissão TikTok:** "Sem dados da transmissão ainda" → "Recebendo eventos da transmissão" quando chega o primeiro evento confirmado (volta a "Sem dados…" após 3 min sem eventos confirmados) → "Transmissão encerrada".
 6. **Presentes:** quando espectadores enviarem presentes, abra a aba **Presentes** e clique em **↻ Atualizar catálogo**. O TikFinity não fornece uma lista completa de presentes, por isso o catálogo contém **somente os presentes já observados nesta sessão** (ID, nome, imagem e valor reais). Vincule cada referência (Rosa, Donut…), revise a quantidade, marque **ativo** e clique em **Salvar**. Dica: peça a alguém para enviar uma Rosa logo no início, ou envie você mesmo de outra conta.
-7. **Transmitir:** use **Modo live** (esconde os controles) ou `http://localhost:5173/?live=1` como fonte de navegador/captura de janela no OBS ou no TikTok LIVE Studio.
+7. **Transmitir:** rode `npm run janela` (janela exclusiva 9:16, já no modo TIKTOK LIVE) e adicione-a como **Captura de janela** no TikTok LIVE Studio. Limites de resolução e alternativas em [TRANSMISSAO.md](TRANSMISSAO.md).
 
 Se aparecer **"TikFinity não encontrado em ws://localhost:21213/ — abra o TikFinity Desktop neste computador."**, o aplicativo está fechado ou em outra porta. O Snake continua tentando sozinho (2, 4, 8… s) e o jogo segue normalmente.
 
@@ -125,7 +125,7 @@ A documentação do TikFinity não informa como distinguir um evento de teste de
    - clique em **Atualizar catálogo** para carregar os presentes reais da sala;
    - vincule cada referência a um presente do catálogo, revise e ative;
    - clique em **Salvar**.
-6. Para capturar no OBS ou no TikTok LIVE Studio, use **📺 Modo live** (que esconde os controles) ou abra `http://localhost:5173/?live=1`, como captura de janela ou fonte de navegador.
+6. Para capturar no TikTok LIVE Studio, use `npm run janela` (janela exclusiva 9:16) ou **Modo live** (esconde os controles). Veja [TRANSMISSAO.md](TRANSMISSAO.md).
 
 ## Presentes
 

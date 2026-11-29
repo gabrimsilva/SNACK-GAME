@@ -60,11 +60,12 @@ export interface FeedItem {
   text: string;
   effect: string;
   tone: 'apple' | 'bomb' | 'info' | 'win' | 'loss';
+  /** Evento simulado/de teste — oculto no modo transmissão. */
+  test?: boolean;
 }
 
 const HUD_INTERVAL_MS = 100;
 const FEED_MAX = 6;
-const BOARD_CSS_PX = 960;
 
 function snapshot(engine: GameEngine): HudSnapshot {
   const s = engine.getState();
@@ -111,7 +112,11 @@ function snapshot(engine: GameEngine): HudSnapshot {
  * requestAnimationFrame (motor + renderização + efeitos) e um "snapshot"
  * do HUD ~10x por segundo. Nenhum setTimeout controla o jogo.
  */
-export function useGameEngine(canvasPixels: number, showPath: boolean) {
+/**
+ * @param canvasPixels resolução interna do canvas (pixels físicos ocupados na tela)
+ * @param boardCss     tamanho do tabuleiro em pixels do palco 1080x1920
+ */
+export function useGameEngine(canvasPixels: number, boardCss: number, showPath: boolean) {
   const engineRef = useRef<GameEngine | null>(null);
   if (!engineRef.current) engineRef.current = createGame({ seed: Date.now() & 0xffffffff });
   const engine = engineRef.current;
@@ -164,6 +169,7 @@ export function useGameEngine(canvasPixels: number, showPath: boolean) {
           text: `enviou ${giftName}${units > 1 ? ` x${units}` : ''}${origin === 'SIMULATED' ? ' (simulado)' : ''}`,
           effect: `+${items} ${action === 'APPLE' ? '🍎' : '💣'}`,
           tone: action === 'APPLE' ? 'apple' : 'bomb',
+          test: origin !== 'REAL',
         }),
     });
   }
@@ -184,6 +190,7 @@ export function useGameEngine(canvasPixels: number, showPath: boolean) {
           text: describeLiveEvent(event),
           effect: effect || '—',
           tone: bombs ? 'bomb' : apples ? 'apple' : 'info',
+          test: true,
         });
       },
     );
@@ -304,11 +311,15 @@ export function useGameEngine(canvasPixels: number, showPath: boolean) {
   }, [engine, pushFeed, tracker]);
 
   // Loop principal (único)
+  const rendererRef = useRef<CanvasRenderer | null>(null);
+  const sizeRef = useRef({ pixels: canvasPixels, boardCss });
+  sizeRef.current = { pixels: canvasPixels, boardCss };
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const renderer = new CanvasRenderer(canvas);
-    renderer.resize(canvasPixels);
+    rendererRef.current = renderer;
+    renderer.resize(sizeRef.current.pixels);
     let raf = 0;
     let last = performance.now();
     let hudAcc = 0;
@@ -321,7 +332,7 @@ export function useGameEngine(canvasPixels: number, showPath: boolean) {
         showPath: showPathRef.current,
         floating,
         effects,
-        pxPerCss: canvasPixels / BOARD_CSS_PX,
+        pxPerCss: sizeRef.current.pixels / sizeRef.current.boardCss,
       });
       hudAcc += dt;
       if (hudAcc >= HUD_INTERVAL_MS) {
@@ -333,8 +344,17 @@ export function useGameEngine(canvasPixels: number, showPath: boolean) {
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [engine, canvasPixels, floating, effects]);
+    return () => {
+      cancelAnimationFrame(raf);
+      rendererRef.current = null;
+    };
+  }, [engine, floating, effects]);
+
+  // Resolução do canvas acompanha a tela (escala do palco × devicePixelRatio)
+  // sem recriar o loop: só a matriz de pixels muda, o desenho é vetorial.
+  useEffect(() => {
+    rendererRef.current?.resize(canvasPixels);
+  }, [canvasPixels]);
 
   useEffect(() => () => bridge.disconnect(), [bridge]);
 

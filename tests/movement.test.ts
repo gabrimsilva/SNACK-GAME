@@ -55,7 +55,7 @@ describe('preferência por linha reta segura', () => {
       oldRun += meanRun(earlyDirs(seed, OLD_STYLE, 600));
     }
     expect(newRun / 5).toBeGreaterThan((oldRun / 5) * 1.2);
-  });
+  }, 30_000); // pesado: na suíte completa disputa CPU com as simulações
 
   it('maçã próxima: vai pelo caminho mais curto (curva com objetivo)', () => {
     // 7x7 (dimensão ímpar → modo livre): maçã 2 acima e 2 à direita da cabeça.

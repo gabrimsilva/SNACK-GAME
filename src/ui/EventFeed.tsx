@@ -8,10 +8,11 @@ const TONE: Record<FeedItem['tone'], string> = {
   loss: 'text-rose-300',
 };
 
-export function EventFeed({ items, rows }: { items: FeedItem[]; rows: number }) {
+/** `placeholder`: mostra o convite para testar quando vazio (oculto no modo transmissão). */
+export function EventFeed({ items, rows, placeholder = true }: { items: FeedItem[]; rows: number; placeholder?: boolean }) {
   return (
     <div className="flex flex-col gap-2 overflow-hidden" style={{ height: rows * 52 }}>
-      {items.length === 0 && (
+      {items.length === 0 && placeholder && (
         <div className="text-[22px] text-white/30">Nenhum evento ainda. Ative a live simulada para testar.</div>
       )}
       {items.slice(0, rows).map((it, i) => (

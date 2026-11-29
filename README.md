@@ -11,6 +11,7 @@ npm run dev      # interface em http://localhost:5173  (?live=1 abre direto no m
 npm test         # testes automatizados (Vitest), inclui 100 simulações completas
 npm run sim      # relatório de simulação: 100 partidas por cenário (GAMES=200 npm run sim)
 npm run build    # build de produção
+npm run janela   # janela exclusiva 9:16 para captura no TikTok LIVE Studio (ver docs/TRANSMISSAO.md)
 ```
 
 Atalhos: `Espaço` pausa e retoma; `Esc` sai do modo live.

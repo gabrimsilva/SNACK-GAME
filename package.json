@@ -13,6 +13,7 @@
     "bench": "vite-node scripts/simulate.ts",
     "sim": "vite-node scripts/simulate.ts",
     "apples": "vite-node scripts/measureApples.ts",
+    "janela": "node scripts/janela-transmissao.mjs",
     "server": "vite-node server/index.ts"
   },
   "dependencies": {
