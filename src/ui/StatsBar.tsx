@@ -7,12 +7,15 @@ export function formatTime(ms: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+/** Card compacto: rótulo (com complemento na mesma linha) e valor. */
 function Card({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent: string }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center rounded-3xl border border-white/10 bg-white/[0.04] py-5 shadow-lg backdrop-blur">
-      <span className="text-[22px] font-semibold uppercase tracking-[0.18em] text-white/50">{label}</span>
-      <span className={`mt-1 text-[64px] font-black leading-none tabular-nums ${accent}`}>{value}</span>
-      {sub && <span className="mt-2 text-[20px] text-white/40 tabular-nums">{sub}</span>}
+    <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] py-2 shadow-lg backdrop-blur">
+      <span className="whitespace-nowrap text-[18px] font-semibold uppercase leading-tight tracking-[0.16em] text-white/55">
+        {label}
+        {sub && <span className="ml-1.5 normal-case tracking-normal text-white/35 tabular-nums">{sub}</span>}
+      </span>
+      <span className={`mt-0.5 text-[46px] font-black leading-none tabular-nums ${accent}`}>{value}</span>
     </div>
   );
 }
@@ -20,15 +23,15 @@ function Card({ label, value, sub, accent }: { label: string; value: string; sub
 export function StatsBar({ hud }: { hud: HudSnapshot }) {
   const fill = Math.round((hud.length / hud.boardSize) * 100);
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex gap-4">
+    <div className="flex flex-col gap-2.5">
+      <div className="flex gap-3">
         <Card label="Vitórias" value={String(hud.wins)} accent="text-emerald-400" />
-        <Card label="Tempo" value={formatTime(hud.timeMs)} sub={`partida #${hud.round}`} accent="text-amber-300" />
+        <Card label="Tempo" value={formatTime(hud.timeMs)} sub={`#${hud.round}`} accent="text-amber-300" />
         {/* Itens ATIVOS no tabuleiro agora (não a pontuação) */}
         <Card label="Maçãs" value={String(hud.apples)} sub="no campo" accent="text-red-400" />
         <Card label="Bombas" value={String(hud.bombs)} sub="no campo" accent="text-orange-300" />
       </div>
-      <div className="flex items-center gap-3 whitespace-nowrap text-[22px] text-white/70">
+      <div className="flex items-center gap-2.5 whitespace-nowrap text-[20px] text-white/70">
         <Chip>
           🐍 <b className="text-amber-300 tabular-nums">{hud.length}</b>/{hud.boardSize} ({fill}%)
         </Chip>
@@ -55,5 +58,5 @@ export function StatsBar({ hud }: { hud: HudSnapshot }) {
 }
 
 function Chip({ children }: { children: React.ReactNode }) {
-  return <span className="rounded-full border border-white/10 bg-white/[0.05] px-4 py-1.5">{children}</span>;
+  return <span className="rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-0.5">{children}</span>;
 }

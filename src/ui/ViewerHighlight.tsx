@@ -6,29 +6,29 @@ import type { Highlight } from '../integration/HighlightQueue';
  * no rodapé (fora do tabuleiro); a fila garante um destaque por vez.
  */
 export function ViewerHighlight({ item }: { item: Highlight | null }) {
-  if (!item) return <div style={{ height: 76 }} />;
+  if (!item) return <div style={{ height: 60 }} />;
   const apple = item.action === 'APPLE';
   return (
     <div
       key={item.id}
-      className="feed-in flex h-[76px] items-center gap-4 rounded-2xl border border-amber-300/25 bg-gradient-to-r from-amber-400/15 to-transparent px-4"
+      className="feed-in flex h-[60px] items-center gap-3 rounded-xl border border-amber-300/25 bg-gradient-to-r from-amber-400/15 to-transparent px-3"
     >
       <img
         src={item.avatarUrl ?? avatarDataUrl(item.displayName)}
         alt=""
-        width={52}
-        height={52}
+        width={44}
+        height={44}
         referrerPolicy="no-referrer"
-        className="h-[52px] w-[52px] rounded-full border-2 border-white/25 object-cover"
+        className="h-[44px] w-[44px] rounded-full border-2 border-white/25 object-cover"
       />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-[24px] font-black text-white">
+      <div className="flex min-w-0 flex-1 items-baseline gap-3">
+        <span className="truncate text-[23px] font-black text-white">
           {item.displayName}
           {item.origin === 'SIMULATED' && <span className="ml-2 text-[16px] font-bold text-white/40">SIMULADO</span>}
         </span>
-        <span className="truncate text-[20px] text-white/70">💬 comentou {apple ? '!maçã' : '!bomba'}</span>
+        <span className="shrink-0 text-[20px] text-white/70">💬 comentou {apple ? '!maçã' : '!bomba'}</span>
       </div>
-      <span className={`text-[30px] font-black tabular-nums ${apple ? 'text-red-300' : 'text-orange-300'}`}>
+      <span className={`text-[27px] font-black tabular-nums ${apple ? 'text-red-300' : 'text-orange-300'}`}>
         +{item.items} {apple ? '🍎' : '💣'}
       </span>
     </div>

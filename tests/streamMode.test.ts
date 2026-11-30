@@ -44,8 +44,9 @@ describe('janela de transmissão', () => {
   it('endereço e parâmetros: ?live=1, ?modo=tiktok|sim, ?fps=1', () => {
     expect(streamUrl('TIKTOK_LIVE', 'http://localhost:5173')).toBe('http://localhost:5173/?live=1&modo=tiktok');
     expect(streamUrl('SIMULATION', 'http://localhost:5173')).toBe('http://localhost:5173/?live=1&modo=sim');
-    expect(streamParams('?live=1&modo=tiktok')).toEqual({ live: true, mode: 'TIKTOK_LIVE', fps: false });
-    expect(streamParams('?fps=1')).toEqual({ live: false, mode: null, fps: true });
+    expect(streamParams('?live=1&modo=tiktok')).toEqual({ live: true, mode: 'TIKTOK_LIVE', fps: false, guides: false });
+    expect(streamParams('?fps=1')).toEqual({ live: false, mode: null, fps: true, guides: false });
+    expect(streamParams('?live=1&guias=1')).toMatchObject({ live: true, guides: true });
     expect(streamParams('?modo=qualquer')).toMatchObject({ mode: null });
   });
 });

@@ -74,11 +74,12 @@ export function Stage({ children }: { children: ReactNode }) {
       <div className="stage-bg fixed inset-0 overflow-hidden">
         <div className="absolute" style={{ left, top, width: STAGE_W * scale, height: STAGE_H * scale }}>
           {ZOOM_OK ? (
-            <div className="relative overflow-hidden" style={{ width: STAGE_W, height: STAGE_H, zoom: scale }}>
+            <div data-stage className="relative overflow-hidden" style={{ width: STAGE_W, height: STAGE_H, zoom: scale }}>
               {children}
             </div>
           ) : (
             <div
+              data-stage
               className="absolute left-0 top-0 origin-top-left overflow-hidden"
               style={{ width: STAGE_W, height: STAGE_H, transform: `scale(${scale})` }}
             >

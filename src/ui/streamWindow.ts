@@ -7,6 +7,8 @@ export interface StreamParams {
   mode: LiveMode | null;
   /** `?fps=1`: mostra FPS e a resolução real do canvas (diagnóstico). */
   fps: boolean;
+  /** `?guias=1`: mostra a área do avatar e as zonas da interface do TikTok (enquadramento no OBS). */
+  guides: boolean;
 }
 
 export function streamParams(search = typeof window !== 'undefined' ? window.location.search : ''): StreamParams {
@@ -16,6 +18,7 @@ export function streamParams(search = typeof window !== 'undefined' ? window.loc
     live: q.get('live') === '1',
     mode: modo === 'tiktok' ? 'TIKTOK_LIVE' : modo === 'sim' ? 'SIMULATION' : null,
     fps: q.get('fps') === '1',
+    guides: q.get('guias') === '1',
   };
 }
 

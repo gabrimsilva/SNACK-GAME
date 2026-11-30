@@ -14,8 +14,21 @@ Opções de `npm run janela`: `--altura=1000` (pixels lógicos), `--simulacao`, 
 No modo transmissão:
 - palco 1080×1920 (9:16) com o tabuleiro usando a largura toda (margens de 24 px no palco);
 - sem controles, sem botões de som/efeitos, sem mensagens de teste: só eventos e destaques de origem **REAL** aparecem;
-- rodapé de ~360 px (no palco) reservado: destaque do espectador, 2 linhas de eventos e uma área livre (`data-reserved="avatar"`) para o avatar virtual;
 - **Esc** mostra os controles (Config., provedor etc.) na mesma janela.
+
+### Layout compacto (posições no canvas 1080×1920 do OBS)
+
+| Faixa | y (px) | Conteúdo |
+|---|---|---|
+| Cabeçalho | 28–181 | título, pergunta e a linha dos comandos gratuitos (25 px, legível no celular) |
+| Cards e progresso | 197–349 | vitórias, tempo, maçãs e bombas (cards de 89 px), tamanho da cobra e itens do chat |
+| Tabuleiro | 369–1401 | 1032×1032 (canvas interno 1032×1032, 1:1) |
+| Histórico | 1425–1579 | destaque do último comando (60 px) + 2 linhas de eventos (40 px) |
+| **Área do avatar** | **1591–1896** | **x 24, y 1591, 1032×305** — vazia, exclusiva para a fonte do avatar/facecam no OBS |
+
+Para posicionar o avatar no OBS, abra a fonte Navegador com **`?live=1&modo=tiktok&guias=1`**. A área do avatar aparece tracejada, com as coordenadas, e as regiões que a interface do TikTok costuma cobrir aparecem em vermelho: perfil no topo, comentários embaixo à esquerda, botões à direita e campo de mensagem. Essas regiões são aproximadas e variam por aparelho. Depois de posicionar, volte para a URL sem `guias=1`.
+
+Na prática, os comentários do TikTok cobrem a parte esquerda do rodapé. Prefira o avatar no centro/direita da área reservada e confira num celular antes de transmitir.
 
 ## O que foi feito para a nitidez
 

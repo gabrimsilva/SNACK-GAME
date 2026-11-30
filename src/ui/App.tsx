@@ -105,20 +105,20 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
   return (
     <>
       <div
-        className={`flex h-full flex-col text-white ${streamMode ? 'px-[24px] pt-[40px] pb-[24px]' : 'px-[60px] pt-[56px] pb-[48px]'}`}
+        className={`flex h-full flex-col text-white ${streamMode ? 'px-[24px] pt-[28px] pb-[24px]' : 'px-[60px] pt-[40px] pb-[40px]'}`}
       >
         {/* Cabeçalho */}
-        <header className="mb-8 flex items-center justify-between">
-          <div>
-            <h1 className="title-gold text-[88px] font-black leading-none tracking-tight">SNAKE LIVE</h1>
-            <p className="mt-3 text-[26px] text-white/50">Será que a cobrinha consegue preencher todo o tabuleiro?</p>
+        <header className="mb-4 flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="title-gold text-[66px] font-black leading-none tracking-tight">SNAKE LIVE</h1>
+            <p className="mt-1.5 text-[25px] leading-tight text-white/60">Será que a cobrinha consegue preencher todo o tabuleiro?</p>
             <FreeCommandsHint settings={live.settings} />
           </div>
-          <div className="flex flex-col items-end gap-2">
-            <span className={`rounded-xl px-4 py-1.5 text-[24px] font-black tracking-widest ${liveOn || live.status?.state === 'CONNECTED' ? 'live-pulse bg-rose-600' : 'bg-white/10 text-white/50'}`}>
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
+            <span className={`rounded-xl px-3 py-1 text-[22px] font-black tracking-widest ${liveOn || live.status?.state === 'CONNECTED' ? 'live-pulse bg-rose-600' : 'bg-white/10 text-white/50'}`}>
               ● LIVE
             </span>
-            <span className="text-[20px] text-white/40">recorde: {hud.bestLength}</span>
+            <span className="text-[18px] text-white/40">recorde: {hud.bestLength}</span>
             {!streamMode && (
             <div className="flex items-center gap-2">
               <button
@@ -144,7 +144,7 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
         <StatsBar hud={hud} />
 
         {/* Tabuleiro */}
-        <div className="relative mt-8 self-center" style={{ width: boardCss, height: boardCss }}>
+        <div className="relative mt-5 self-center" style={{ width: boardCss, height: boardCss }}>
           <div className="board-frame absolute -inset-3 rounded-[36px]" />
           <canvas
             ref={canvasRef}
@@ -165,11 +165,11 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
         </div>
 
         {/* Rodapé */}
-        <div className={`${streamMode ? 'mt-8' : 'mt-6'} flex flex-1 flex-col gap-4 overflow-hidden`}>
+        <div className={`${streamMode ? 'mt-6 gap-2' : 'mt-6 gap-3'} flex flex-1 flex-col overflow-hidden`}>
           <ViewerHighlight item={shownHighlight} />
           <EventFeed items={shownFeed} rows={streamMode ? 2 : 1} placeholder={!streamMode} />
-          {/* Área reservada (destaques futuros / avatar virtual). */}
-          {streamMode && <div data-reserved="avatar" className="min-h-0 flex-1" />}
+          {/* Área exclusiva do avatar/facecam (fonte independente no OBS). Fica vazia aqui. */}
+          {streamMode && <div data-reserved="avatar" className="mt-1 min-h-0 flex-1" />}
           {!streamMode && (
             <ControlPanel
               liveMode={liveMode}
@@ -199,18 +199,76 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
         </button>
       )}
       {streamParams().fps && <FpsMeter canvasPixels={canvasPixels} />}
+      {streamMode && streamParams().guides && <LayoutGuides />}
     </>
   );
 }
 
-/** Indicação discreta das interações gratuitas (mesmas para todos). */
+/** Indicação discreta das interações gratuitas (mesmas para todos), legível no celular. */
 function FreeCommandsHint({ settings }: { settings: InteractionSettings }) {
   if (!settings.commandsEnabled) return null;
   return (
-    <p data-hint="comandos" className="mt-2 text-[20px] text-white/35">
-      💬 comente <b className="text-white/55">!maçã</b> (+{settings.applesPerCommand} 🍎) ou{' '}
-      <b className="text-white/55">!bomba</b> (+{settings.bombsPerCommand} 💣) · 1 a cada {Math.round(settings.userCooldownMs / 1000)} s
+    <p
+      data-hint="comandos"
+      className="mt-2 inline-block rounded-full border border-white/10 bg-white/[0.06] px-3.5 py-1 text-[25px] leading-tight text-white/70"
+    >
+      💬 comente <b className="text-amber-200">!maçã</b> +{settings.applesPerCommand} 🍎 ou{' '}
+      <b className="text-amber-200">!bomba</b> +{settings.bombsPerCommand} 💣 · 1 a cada {Math.round(settings.userCooldownMs / 1000)} s
     </p>
+  );
+}
+
+/**
+ * Guias de enquadramento (?live=1&guias=1) — só para posicionar fontes no OBS.
+ * Mostra a área do avatar (com coordenadas no canvas 1080×1920 do OBS) e as
+ * regiões que a interface do TikTok costuma cobrir (aproximadas: variam por
+ * aparelho e versão do app). Nunca aparece sem o parâmetro.
+ */
+const TIKTOK_ZONES: Array<{ label: string; x: number; y: number; w: number; h: number }> = [
+  { label: 'perfil / espectadores', x: 0, y: 0, w: 1080, h: 150 },
+  { label: 'comentários', x: 0, y: 1330, w: 760, h: 470 },
+  { label: 'botões', x: 940, y: 1150, w: 140, h: 650 },
+  { label: 'campo de mensagem', x: 0, y: 1800, w: 1080, h: 120 },
+];
+
+function LayoutGuides() {
+  const { scale } = useStageMetrics();
+  const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = document.querySelector('[data-reserved="avatar"]');
+      const stage = document.querySelector('[data-stage]');
+      if (!el || !stage) return;
+      const r = el.getBoundingClientRect();
+      const s = stage.getBoundingClientRect();
+      const k = s.width / 1080; // pixels da tela por pixel do palco
+      setBox({ x: Math.round((r.left - s.left) / k), y: Math.round((r.top - s.top) / k), w: Math.round(r.width / k), h: Math.round(r.height / k) });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [scale]);
+  return (
+    <div className="pointer-events-none absolute inset-0 z-40">
+      {TIKTOK_ZONES.map((z) => (
+        <div
+          key={z.label}
+          className="absolute border border-rose-400/50 bg-rose-500/10 p-1 text-[16px] text-rose-200/80"
+          style={{ left: z.x, top: z.y, width: z.w, height: z.h }}
+        >
+          TikTok (aprox.): {z.label}
+        </div>
+      ))}
+      {box && (
+        <div
+          data-guide="avatar"
+          className="absolute flex items-center justify-center border-4 border-dashed border-cyan-300/80 bg-cyan-400/10 text-center text-[26px] font-bold text-cyan-100"
+          style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+        >
+          Área do avatar · x {box.x}, y {box.y} · {box.w}×{box.h}
+        </div>
+      )}
+    </div>
   );
 }
 

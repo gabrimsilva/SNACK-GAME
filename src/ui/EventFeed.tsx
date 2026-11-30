@@ -8,18 +8,21 @@ const TONE: Record<FeedItem['tone'], string> = {
   loss: 'text-rose-300',
 };
 
+/** Altura de cada linha do histórico (pixels do palco). */
+const ROW_H = 40;
+
 /** `placeholder`: mostra o convite para testar quando vazio (oculto no modo transmissão). */
 export function EventFeed({ items, rows, placeholder = true }: { items: FeedItem[]; rows: number; placeholder?: boolean }) {
   return (
-    <div className="flex flex-col gap-2 overflow-hidden" style={{ height: rows * 52 }}>
+    <div className="flex flex-col gap-1.5 overflow-hidden" style={{ height: rows * ROW_H + (rows - 1) * 6 }}>
       {items.length === 0 && placeholder && (
-        <div className="text-[22px] text-white/30">Nenhum evento ainda. Ative a live simulada para testar.</div>
+        <div className="text-[20px] text-white/30">Nenhum evento ainda. Ative a live simulada para testar.</div>
       )}
       {items.slice(0, rows).map((it, i) => (
         <div
           key={it.id}
-          className="feed-in flex items-center justify-between rounded-2xl bg-white/[0.04] px-5 py-2 text-[22px]"
-          style={{ opacity: 1 - i * 0.12 }}
+          className="feed-in flex items-center justify-between rounded-xl bg-white/[0.04] px-4 text-[21px] leading-tight"
+          style={{ height: ROW_H, opacity: 1 - i * 0.12 }}
         >
           <span className="truncate">
             <b className="text-amber-200">@{it.user}</b> <span className="text-white/70">{it.text}</span>
