@@ -7,15 +7,15 @@ export function formatTime(ms: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-/** Card compacto: rótulo (com complemento na mesma linha) e valor. */
+/** Card em uma linha: rótulo (com complemento) à esquerda e valor à direita. */
 function Card({ label, value, sub, accent }: { label: string; value: string; sub?: string; accent: string }) {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-white/10 bg-white/[0.04] py-2 shadow-lg backdrop-blur">
-      <span className="whitespace-nowrap text-[18px] font-semibold uppercase leading-tight tracking-[0.16em] text-white/55">
+    <div className="flex flex-1 items-center justify-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-2 py-1.5 shadow-lg backdrop-blur">
+      <span className="flex flex-col whitespace-nowrap text-[15px] font-semibold uppercase leading-[1.1] tracking-[0.12em] text-white/55">
         {label}
-        {sub && <span className="ml-1.5 normal-case tracking-normal text-white/35 tabular-nums">{sub}</span>}
+        {sub && <span className="normal-case tracking-normal text-white/35 tabular-nums">{sub}</span>}
       </span>
-      <span className={`mt-0.5 text-[46px] font-black leading-none tabular-nums ${accent}`}>{value}</span>
+      <span className={`text-[34px] font-black leading-none tabular-nums ${accent}`}>{value}</span>
     </div>
   );
 }
