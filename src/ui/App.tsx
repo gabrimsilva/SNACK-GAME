@@ -4,7 +4,6 @@ import { ControlPanel } from './ControlPanel';
 import { ViewerHighlight } from './ViewerHighlight';
 import { EventFeed } from './EventFeed';
 import { FlowOverlay } from './FlowOverlay';
-import type { InteractionSettings } from '../integration/liveProtocol';
 import { Stage, useStageMetrics } from './Stage';
 import { openStreamWindow, streamParams } from './streamWindow';
 import { StatsBar } from './StatsBar';
@@ -108,11 +107,9 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
         className={`flex h-full flex-col text-white ${streamMode ? 'px-[24px] pt-[28px] pb-[24px]' : 'px-[60px] pt-[40px] pb-[40px]'}`}
       >
         {/* Cabeçalho */}
-        <header className="mb-4 flex items-start justify-between gap-4">
+        <header className="mb-4 flex items-center justify-between gap-4">
           <div className="min-w-0">
             <h1 className="title-gold text-[66px] font-black leading-none tracking-tight">SNAKE LIVE</h1>
-            <p className="mt-1.5 text-[25px] leading-tight text-white/60">Será que a cobrinha consegue preencher todo o tabuleiro?</p>
-            <FreeCommandsHint settings={live.settings} />
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1.5">
             <span className={`rounded-xl px-3 py-1 text-[22px] font-black tracking-widest ${liveOn || live.status?.state === 'CONNECTED' ? 'live-pulse bg-rose-600' : 'bg-white/10 text-white/50'}`}>
@@ -201,20 +198,6 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
       {streamParams().fps && <FpsMeter canvasPixels={canvasPixels} />}
       {streamMode && streamParams().guides && <LayoutGuides />}
     </>
-  );
-}
-
-/** Indicação discreta das interações gratuitas (mesmas para todos), legível no celular. */
-function FreeCommandsHint({ settings }: { settings: InteractionSettings }) {
-  if (!settings.commandsEnabled) return null;
-  return (
-    <p
-      data-hint="comandos"
-      className="mt-2 inline-block rounded-full border border-white/10 bg-white/[0.06] px-3.5 py-1 text-[25px] leading-tight text-white/70"
-    >
-      💬 comente <b className="text-amber-200">!maçã</b> +{settings.applesPerCommand} 🍎 ou{' '}
-      <b className="text-amber-200">!bomba</b> +{settings.bombsPerCommand} 💣 · 1 a cada {Math.round(settings.userCooldownMs / 1000)} s
-    </p>
   );
 }
 

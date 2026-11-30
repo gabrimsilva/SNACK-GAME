@@ -152,7 +152,7 @@ Regras dos comandos (`src/integration/ChatCommandProcessor.ts`):
 
 Na tela:
 
-- **Cabeçalho:** "Será que a cobrinha consegue preencher todo o tabuleiro?" e uma linha discreta com os comandos gratuitos (some quando os comandos estão desativados).
+- **Cabeçalho:** só o título. A legenda e a linha de instruções foram retiradas da tela a pedido; divulgue os comandos gratuitos (`!maçã`, `!bomba`) fora do jogo, por exemplo num comentário fixado da LIVE.
 - **Rodapé:** destaque de quem usou um comando, agradecimentos a novos seguidores e os últimos comandos.
 - **Resultados da rodada:** rankings "Participação no chat" (comandos aceitos) e "Curtidas". Não há ranking de presentes, "maior apoiador" ou valores.
 

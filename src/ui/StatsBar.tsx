@@ -23,18 +23,23 @@ function Card({ label, value, sub, accent }: { label: string; value: string; sub
 export function StatsBar({ hud }: { hud: HudSnapshot }) {
   const fill = Math.round((hud.length / hud.boardSize) * 100);
   return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex gap-3">
+    <div className="flex flex-col gap-2">
+      {/* Uma linha: ocupação do tabuleiro + os quatro indicadores. */}
+      <div className="flex gap-2.5">
+        <Card label="Tabuleiro" value={`${fill}%`} sub={`🐍 ${hud.length}/${hud.boardSize}`} accent="text-amber-300" />
         <Card label="Vitórias" value={String(hud.wins)} accent="text-emerald-400" />
         <Card label="Tempo" value={formatTime(hud.timeMs)} sub={`#${hud.round}`} accent="text-amber-300" />
         {/* Itens ATIVOS no tabuleiro agora (não a pontuação) */}
         <Card label="Maçãs" value={String(hud.apples)} sub="no campo" accent="text-red-400" />
         <Card label="Bombas" value={String(hud.bombs)} sub="no campo" accent="text-orange-300" />
       </div>
-      <div className="flex items-center gap-2.5 whitespace-nowrap text-[20px] text-white/70">
-        <Chip>
-          🐍 <b className="text-amber-300 tabular-nums">{hud.length}</b>/{hud.boardSize} ({fill}%)
-        </Chip>
+      <div className="flex items-center gap-2.5 whitespace-nowrap text-[16px] text-white/60">
+        <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/10">
+          <div
+            className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-[width] duration-200"
+            style={{ width: `${fill}%` }}
+          />
+        </div>
         {/* Itens pedidos pelo chat (origem "gift" no motor = item vindo de espectadores). */}
         {hud.giftApples + hud.giftBombs > 0 && (
           <Chip>
@@ -46,12 +51,6 @@ export function StatsBar({ hud }: { hud: HudSnapshot }) {
             ⏳ fila 💬 🍎{hud.queuedApples} 💣{hud.queuedBombs}
           </Chip>
         )}
-      </div>
-      <div className="h-2 overflow-hidden rounded-full bg-white/10">
-        <div
-          className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-[width] duration-200"
-          style={{ width: `${fill}%` }}
-        />
       </div>
     </div>
   );

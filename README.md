@@ -116,7 +116,7 @@ Corpo e caminho formam um ciclo novo em que a cobra já está ordenada, e ela vo
 
 Na primeira transmissão real o TikTok suspendeu os presentes da LIVE por *solicitação artificial de presentes*. O jogo foi adequado para ser entretenimento autônomo com participação **gratuita e igual para todos**:
 
-- cabeçalho: "Será que a cobrinha consegue preencher todo o tabuleiro?" e uma linha discreta com os comandos;
+- cabeçalho só com o título (sem legenda nem instruções; os comandos são divulgados fora do jogo);
 - `!maçã` → +3 🍎 e `!bomba` → +3 💣, com 1 comando a cada 30 s por espectador e no máximo 5 comandos a cada 10 s no total;
 - **presentes não alteram o jogo** (só ficam no histórico); seguidores recebem um agradecimento sem recompensa; curtidas só são contadas; compartilhamentos só são registrados;
 - não há ranking de presentes nem configuração que ligue presentes a recompensas;

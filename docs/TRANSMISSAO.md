@@ -20,11 +20,11 @@ No modo transmissão:
 
 | Faixa | y (px) | Conteúdo |
 |---|---|---|
-| Cabeçalho | 28–181 | título, pergunta e a linha dos comandos gratuitos (25 px, legível no celular) |
-| Cards e progresso | 197–309 | vitórias, tempo, maçãs e bombas (cards de 48 px, rótulo e valor na mesma linha), tamanho da cobra e itens do chat |
-| Tabuleiro | 329–1361 | 1032×1032 (canvas interno 1032×1032, 1:1) |
-| Histórico | 1385–1539 | destaque do último comando (60 px) + 2 linhas de eventos (40 px) |
-| **Área do avatar** | **1551–1896** | **x 24, y 1551, 1032×346** — vazia, exclusiva para a fonte do avatar/facecam no OBS |
+| Cabeçalho | 28–102 | título, indicador LIVE e recorde (sem legenda nem instruções na tela) |
+| Cards e progresso | 118–204 | uma linha de cards de 48 px — ocupação do tabuleiro (%), vitórias, tempo, maçãs e bombas — e, abaixo, a barra de progresso com os itens pedidos pelo chat |
+| Tabuleiro | 224–1256 | 1032×1032 (canvas interno 1032×1032, 1:1) |
+| Histórico | 1280–1434 | destaque do último comando (60 px) + 2 linhas de eventos (40 px) |
+| **Área do avatar** | **1446–1896** | **x 24, y 1446, 1032×450** — vazia, exclusiva para a fonte do avatar/facecam no OBS |
 
 Para posicionar o avatar no OBS, abra a fonte Navegador com **`?live=1&modo=tiktok&guias=1`**. A área do avatar aparece tracejada, com as coordenadas, e as regiões que a interface do TikTok costuma cobrir aparecem em vermelho: perfil no topo, comentários embaixo à esquerda, botões à direita e campo de mensagem. Essas regiões são aproximadas e variam por aparelho. Depois de posicionar, volte para a URL sem `guias=1`.
 
