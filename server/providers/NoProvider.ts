@@ -13,7 +13,4 @@ export class NoProvider implements LiveProvider {
     throw new Error('Nenhum provedor de LIVE configurado.');
   }
   async disconnect() {}
-  async fetchGifts() {
-    return [];
-  }
 }

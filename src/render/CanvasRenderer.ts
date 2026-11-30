@@ -167,7 +167,7 @@ export class CanvasRenderer {
     ctx.fill();
   }
 
-  /** Anel discreto que identifica itens vindos de presentes. */
+  /** Anel discreto que identifica itens pedidos pelos espectadores (comandos do chat). */
   private drawGiftRing(p: Pt, cs: number, t: number): void {
     const { ctx } = this;
     ctx.save();

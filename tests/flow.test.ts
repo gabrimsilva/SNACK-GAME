@@ -185,10 +185,12 @@ describe('máquina de estados da partida', () => {
 describe('painel de resultados', () => {
   it('monta ROUND COMPLETE com tempo, maçãs, bombas e rankings', () => {
     const tracker = new SupporterTracker();
-    tracker.record({ kind: 'gift', user: 'ana', gift: 'galaxia', repeat: 1, avatarUrl: 'x.png' });
-    tracker.record({ kind: 'gift', user: 'bia', gift: 'rosa', repeat: 2 });
-    tracker.record({ kind: 'like', user: 'caio', count: 40 });
-    tracker.record({ kind: 'like', user: 'bia', count: 10 });
+    const u = (n: string, avatarUrl?: string) => ({ userId: n, username: n, displayName: n, avatarUrl });
+    tracker.recordCommand('SIMULATED', u('ana', 'x.png'));
+    tracker.recordCommand('SIMULATED', u('ana', 'x.png'));
+    tracker.recordCommand('SIMULATED', u('bia'));
+    tracker.recordLike('SIMULATED', u('caio'), 40);
+    tracker.recordLike('SIMULATED', u('bia'), 10);
     const r = buildRoundResults(
       { round: 3, reason: 'victory', timeMs: 312_000, apples: 420, bombs: 31, score: 50_000, length: 400, specials: 1 },
       tracker,
@@ -198,9 +200,8 @@ describe('painel de resultados', () => {
     expect(r.timeMs).toBe(312_000);
     expect(r.apples).toBe(420);
     expect(r.bombs).toBe(31);
-    expect(r.topSupporter?.name).toBe('ana');
-    expect(r.topSupporter?.avatarUrl).toBe('x.png');
-    expect(r.topSupporters.map((e) => e.name)).toEqual(['ana', 'bia']);
+    expect(r.topParticipants.map((e) => e.name)).toEqual(['ana', 'bia']);
+    expect(r.topParticipants[0].avatarUrl).toBe('x.png');
     expect(r.topLikes.map((e) => e.name)).toEqual(['caio', 'bia']);
   });
 
@@ -210,8 +211,7 @@ describe('painel de resultados', () => {
       new SupporterTracker(),
     );
     expect(r.title).toBe('ROUND OVER');
-    expect(r.topSupporter).toBeNull();
-    expect(r.topSupporters).toEqual([]);
+    expect(r.topParticipants).toEqual([]);
     expect(r.topLikes).toEqual([]);
   });
 

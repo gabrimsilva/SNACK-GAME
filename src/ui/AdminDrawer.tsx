@@ -4,8 +4,9 @@ import { avatarDataUrl } from '../integration/avatar';
 import type { LiveController } from '../integration/LiveController';
 import {
   CONNECTION_LABEL,
+  INTERACTION_LIMITS,
   STREAM_LABEL,
-  type GiftMapping,
+  type InteractionSettings,
   type LiveMode,
   type ProviderId,
   type ProviderOption,
@@ -20,7 +21,7 @@ interface Props {
   onClose: () => void;
 }
 
-type Tab = 'tiktok' | 'gifts' | 'events' | 'ranking';
+type Tab = 'tiktok' | 'interactions' | 'events' | 'ranking';
 
 /**
  * Painel administrativo (oculto no modo de transmissão). Nenhuma senha do
@@ -62,7 +63,7 @@ export function AdminDrawer({ live, tracker, mode, setMode, onClose }: Props) {
         <div className="flex gap-2">
           {([
             ['tiktok', 'TikTok LIVE'],
-            ['gifts', 'Presentes'],
+            ['interactions', 'Interações'],
             ['events', 'Eventos'],
             ['ranking', 'Ranking da sessão'],
           ] as const).map(([id, label]) => (
@@ -78,7 +79,7 @@ export function AdminDrawer({ live, tracker, mode, setMode, onClose }: Props) {
 
         <div className="flex-1 overflow-y-auto pr-2">
           {tab === 'tiktok' && <TikTokPanel live={live} />}
-          {tab === 'gifts' && <GiftPanel live={live} />}
+          {tab === 'interactions' && <InteractionsPanel live={live} />}
           {tab === 'events' && <EventsPanel live={live} />}
           {tab === 'ranking' && <SessionRanking tracker={tracker} />}
         </div>
@@ -244,101 +245,95 @@ function TikTokPanel({ live }: { live: LiveController }) {
   );
 }
 
-function GiftPanel({ live }: { live: LiveController }) {
-  const [draft, setDraft] = useState<GiftMapping[]>(live.mappings);
+/** Configuração das interações GRATUITAS do chat (sem nenhuma relação com presentes). */
+function InteractionsPanel({ live }: { live: LiveController }) {
+  const [draft, setDraft] = useState<InteractionSettings>(live.settings);
   const [msg, setMsg] = useState<string | null>(null);
-  useEffect(() => setDraft(live.mappings), [live.mappings]);
-  const catalog = live.catalog;
-  const update = (i: number, patch: Partial<GiftMapping>) => setDraft((d) => d.map((m, k) => (k === i ? { ...m, ...patch } : m)));
-  const link = (i: number, giftId: string) => {
-    const g = catalog.find((x) => x.giftId === giftId);
-    update(i, g ? { giftId: g.giftId, giftName: g.name, imageUrl: g.imageUrl, unitValue: g.unitValue, autoLinked: false } : { giftId: undefined, giftName: undefined, imageUrl: undefined, unitValue: undefined, active: false });
-  };
+  useEffect(() => setDraft(live.settings), [live.settings]);
+  const st = live.commands.stats;
+  const s = live.status;
+  const set = (patch: Partial<InteractionSettings>) => setDraft((d) => ({ ...d, ...patch }));
   const save = async () => {
     setMsg(null);
     try {
-      await adminApi.saveMappings(draft);
-      setMsg('Mapeamentos salvos.');
+      const r = await adminApi.saveInteractions(draft);
+      live.setSettings(r.settings);
+      setMsg('Configurações salvas no servidor.');
     } catch (e) {
-      setMsg((e as Error).message);
+      // Sem servidor/token: vale só nesta janela até recarregar.
+      live.setSettings(draft);
+      setMsg(`Aplicado só nesta janela (${(e as Error).message}).`);
     }
   };
-  const refresh = async () => {
-    setMsg(null);
-    try {
-      const r = await adminApi.refreshGifts();
-      setMsg(`Catálogo atualizado: ${r.catalog.length} presentes; ${r.linked} vínculo(s) sugerido(s) por nome (revise e ative).`);
-    } catch (e) {
-      setMsg((e as Error).message);
-    }
+  // Função (não componente): evita recriar o <input> e perder o foco a cada tecla.
+  const num = ({ label, k, unit, scale = 1 }: { label: string; k: keyof typeof INTERACTION_LIMITS; unit: string; scale?: number }) => {
+    const [min, max] = INTERACTION_LIMITS[k];
+    return (
+      <label key={k} className="flex items-center gap-3">
+        <span className="w-[420px] text-white/70">{label}</span>
+        <input
+          type="number"
+          min={min / scale}
+          max={max / scale}
+          value={draft[k] / scale}
+          onChange={(e) => set({ [k]: Math.max(min, Math.min(max, Math.round((Number(e.target.value) || 0) * scale))) })}
+          className="w-28 rounded-lg bg-white/10 px-2 py-1"
+        />
+        <span className="text-white/40">{unit}</span>
+      </label>
+    );
   };
+  const tikfinity =
+    s?.providerId === 'tikfinity'
+      ? `${CONNECTION_LABEL[s.state]}${s.streamState ? ` · ${STREAM_LABEL[s.streamState]}` : ''}`
+      : live.socketState === 'open'
+        ? 'TikFinity não selecionado (veja o provedor acima)'
+        : 'servidor local indisponível';
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-[28px] font-black">Cadastro de presentes</h3>
-        <div className="flex gap-2">
-          <button className="rounded-xl bg-white/10 px-4 py-2 hover:bg-white/20" onClick={refresh}>
-            ↻ Atualizar catálogo
-          </button>
-          <button className="rounded-xl bg-amber-400 px-4 py-2 font-bold text-black" onClick={save}>
-            Salvar
-          </button>
-        </div>
+        <h3 className="text-[28px] font-black">Interações gratuitas do chat</h3>
+        <button className="rounded-xl bg-amber-400 px-4 py-2 font-bold text-black" onClick={save}>
+          Salvar
+        </button>
       </div>
       <p className="text-[18px] text-white/50">
-        Os identificadores vêm do catálogo real da transmissão (conecte-se e atualize). Presentes sem vínculo ou inativos são registrados no
-        histórico, mas não executam ações.
+        Iguais para todos os espectadores. Presentes, curtidas, seguidores e compartilhamentos <b>não</b> alteram o jogo: presentes
+        são apenas registrados, curtidas apenas contadas e seguidores recebem um agradecimento discreto. O jogo funciona sozinho,
+        com ou sem participação.
       </p>
+      <label className="flex items-center gap-3">
+        <input type="checkbox" checked={draft.commandsEnabled} onChange={(e) => set({ commandsEnabled: e.target.checked })} />
+        <span>Comandos do chat ativos (<b>!maçã</b> e <b>!bomba</b>)</span>
+      </label>
+      {num({ label: 'Maçãs por !maçã', k: 'applesPerCommand', unit: '🍎' })}
+      {num({ label: 'Bombas por !bomba', k: 'bombsPerCommand', unit: '💣' })}
+      {num({ label: 'Intervalo mínimo entre comandos (por espectador)', k: 'userCooldownMs', unit: 's', scale: 1000 })}
+      {num({ label: 'Limite de comandos simultâneos (todos os espectadores)', k: 'maxCommandsPerWindow', unit: 'comandos' })}
+      {num({ label: '… dentro de uma janela de', k: 'windowMs', unit: 's', scale: 1000 })}
       {msg && <p className="text-[18px] text-white/70">{msg}</p>}
-      {draft.map((m, i) => (
-        <div key={i} className="flex items-center gap-3 rounded-2xl bg-white/[0.04] p-3">
-          {m.imageUrl ? (
-            <img src={m.imageUrl} alt="" width={48} height={48} referrerPolicy="no-referrer" className="h-12 w-12 object-contain" />
-          ) : (
-            <span className="flex h-12 w-12 items-center justify-center text-[28px]">🎁</span>
-          )}
-          <div className="flex w-56 flex-col">
-            <span className="font-bold">{m.giftName ?? m.reference}</span>
-            <span className="text-[16px] text-white/40">
-              {m.giftId ? `id ${m.giftId}` : 'sem vínculo'}
-              {m.unitValue !== undefined ? ` · valor ${m.unitValue}` : ''}
-              {m.autoLinked ? ' · sugerido por nome' : ''}
-            </span>
-          </div>
-          <select
-            value={m.giftId ?? ''}
-            onChange={(e) => link(i, e.target.value)}
-            className="w-48 rounded-lg bg-white/10 px-2 py-1 text-[18px]"
-            disabled={catalog.length === 0}
-          >
-            <option value="">{catalog.length ? '— vincular —' : 'catálogo vazio'}</option>
-            {catalog.map((g) => (
-              <option key={g.giftId} value={g.giftId}>
-                {g.name} ({g.unitValue ?? '?'})
-              </option>
-            ))}
-          </select>
-          <select value={m.action} onChange={(e) => update(i, { action: e.target.value as GiftMapping['action'] })} className="rounded-lg bg-white/10 px-2 py-1 text-[18px]">
-            <option value="APPLE">🍎 Maçãs</option>
-            <option value="BOMB">💣 Bombas</option>
-          </select>
-          <input
-            type="number"
-            min={1}
-            max={10000}
-            value={m.quantity}
-            onChange={(e) => update(i, { quantity: Math.max(1, Math.min(10000, Number(e.target.value) || 1)) })}
-            className="w-24 rounded-lg bg-white/10 px-2 py-1 text-[18px]"
-          />
-          <label className="flex items-center gap-1 text-[18px]">
-            <input type="checkbox" checked={m.active} disabled={!m.giftId} onChange={(e) => update(i, { active: e.target.checked })} />
-            ativo
-          </label>
-          <button className="rounded-lg bg-white/10 px-3 py-1 text-[18px] hover:bg-white/20" onClick={() => live.testMapping(m)}>
-            Testar
-          </button>
-        </div>
-      ))}
+      <table className="w-full text-[20px]">
+        <tbody>
+          {(
+            [
+              ['Conexão com o TikFinity', tikfinity],
+              ['Comandos recebidos', String(st.received)],
+              ['Comandos aplicados', String(st.applied)],
+              ['Ignorados — intervalo do espectador', String(st.ignored.cooldown)],
+              ['Ignorados — limite simultâneo', String(st.ignored['rate-limit'])],
+              ['Ignorados — duplicados', String(st.ignored.duplicate)],
+              ['Ignorados — anteriores à conexão', String(st.ignored.historical)],
+              ['Ignorados — comandos desativados', String(st.ignored.disabled)],
+            ] as Array<[string, string]>
+          ).map(([k, v]) => (
+            <tr key={k} className="border-b border-white/5">
+              <td className="py-1.5 pr-4 text-white/50">{k}</td>
+              <td className="py-1.5 tabular-nums">{v}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="text-[16px] text-white/40">O histórico completo (recebidos e processados) está na aba Eventos.</p>
     </div>
   );
 }
@@ -376,7 +371,7 @@ function EventsPanel({ live }: { live: LiveController }) {
 }
 
 function SessionRanking({ tracker }: { tracker: SupporterTracker }) {
-  const supporters = tracker.topSupporters(10, 'session');
+  const supporters = tracker.topParticipants(10, 'session');
   const likes = tracker.topLikes(10, 'session');
   const List = ({ title, items, value }: { title: string; items: typeof supporters; value: (e: (typeof supporters)[number]) => string }) => (
     <div className="flex flex-1 flex-col gap-2">
@@ -398,8 +393,8 @@ function SessionRanking({ tracker }: { tracker: SupporterTracker }) {
         Ranking da sessão <span className="text-[18px] text-white/40">({tracker.activeOrigin === 'REAL' ? 'TikTok LIVE' : 'simulação'})</span>
       </h3>
       <div className="flex gap-6">
-        <List title="TOP SUPPORTERS" items={supporters} value={(e) => `${e.gifts} 🎁${e.coins ? ` · ${e.coins}` : ''}`} />
-        <List title="TOP LIKES" items={likes} value={(e) => `${e.likes} ❤`} />
+        <List title="PARTICIPAÇÃO NO CHAT" items={supporters} value={(e) => `${e.commands} 💬`} />
+        <List title="CURTIDAS" items={likes} value={(e) => `${e.likes} ❤`} />
       </div>
     </div>
   );

@@ -1,9 +1,9 @@
-import type { GiftCatalogEntry, NormalizedLiveEvent } from '../../src/integration/liveProtocol';
+import type { NormalizedLiveEvent } from '../../src/integration/liveProtocol';
 import { StreamOfflineError, type LiveProvider, type ProviderAvailability, type ProviderHandlers } from './LiveProvider';
 
 /**
  * Provedor roteirizado para testes (sem rede). Permite simular: perfil fora do
- * ar, quedas de conexão, fim de transmissão, catálogo e eventos.
+ * ar, quedas de conexão, fim de transmissão e eventos.
  */
 export class MockProvider implements LiveProvider {
   readonly name = 'mock';
@@ -12,7 +12,6 @@ export class MockProvider implements LiveProvider {
   connectCalls = 0;
   disconnectCalls = 0;
   connected = false;
-  catalog: GiftCatalogEntry[] = [];
   private handlers: ProviderHandlers | null = null;
 
   async availability(): Promise<ProviderAvailability> {
@@ -32,10 +31,6 @@ export class MockProvider implements LiveProvider {
     this.disconnectCalls++;
     this.connected = false;
     this.handlers = null;
-  }
-
-  async fetchGifts() {
-    return this.catalog;
   }
 
   // ---- controles de teste

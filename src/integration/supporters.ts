@@ -1,28 +1,23 @@
-import { DEFAULT_RULES, type LiveEvent, type MappingRules } from './liveEvents';
 import type { LiveOrigin, LiveUser } from './liveProtocol';
 
-/** Participante da live (estrutura pronta para os dados reais do TikTok). */
+/** Participação de um espectador (somente interações gratuitas). */
 export interface SupporterEntry {
   id: string;
   name: string;
   avatarUrl?: string;
-  /**
-   * Valor acumulado dos presentes, na unidade informada pelo provedor
-   * (diamantes/moedas). 0 quando o provedor não informa valor.
-   */
-  coins: number;
-  /** Quantidade de presentes enviados. */
-  gifts: number;
-  /** Curtidas atribuídas a este espectador. */
+  /** Comandos do chat aceitos (!maçã / !bomba). */
+  commands: number;
+  /** Curtidas atribuídas a este espectador (apenas contagem). */
   likes: number;
 }
 
 export type RankingScope = 'round' | 'session';
 
 /**
- * Acumula o apoio por espectador, separado por ORIGEM (REAL × SIMULATED) e por
- * ESCOPO (rodada × sessão de transmissão). Simulações nunca se misturam com
- * interações reais. Nada é inventado: sem eventos, os rankings ficam vazios.
+ * Acumula a participação GRATUITA por espectador, separada por ORIGEM
+ * (REAL × SIMULATED) e por ESCOPO (rodada × sessão de transmissão).
+ * Presentes não entram em nenhum ranking (nada é vinculado a valor
+ * monetário). Nada é inventado: sem eventos, os rankings ficam vazios.
  */
 export class SupporterTracker {
   private data: Record<LiveOrigin, Record<RankingScope, Map<string, SupporterEntry>>> = {
@@ -32,52 +27,29 @@ export class SupporterTracker {
   /** Origem usada quando nenhuma é informada (modo atual). */
   activeOrigin: LiveOrigin = 'SIMULATED';
 
-  constructor(private readonly rules: MappingRules = DEFAULT_RULES) {}
-
-  private touch(origin: LiveOrigin, u: { id: string; name: string; avatarUrl?: string }): SupporterEntry[] {
+  private touch(origin: LiveOrigin, user: LiveUser): SupporterEntry[] {
     const out: SupporterEntry[] = [];
     for (const scope of ['round', 'session'] as const) {
       const map = this.data[origin][scope];
-      let e = map.get(u.id);
+      let e = map.get(user.userId);
       if (!e) {
-        e = { id: u.id, name: u.name, avatarUrl: u.avatarUrl, coins: 0, gifts: 0, likes: 0 };
-        map.set(u.id, e);
+        e = { id: user.userId, name: user.displayName, avatarUrl: user.avatarUrl, commands: 0, likes: 0 };
+        map.set(user.userId, e);
       }
-      e.name = u.name;
-      if (u.avatarUrl) e.avatarUrl = u.avatarUrl;
+      e.name = user.displayName;
+      if (user.avatarUrl) e.avatarUrl = user.avatarUrl;
       out.push(e);
     }
     return out;
   }
 
-  /** Presente (unidades novas e valor informado pelo provedor). */
-  recordGift(origin: LiveOrigin, user: LiveUser, units: number, value: number): void {
-    for (const e of this.touch(origin, { id: user.userId, name: user.displayName, avatarUrl: user.avatarUrl })) {
-      e.gifts += units;
-      e.coins += value;
-    }
+  /** Comando gratuito aceito (!maçã / !bomba). */
+  recordCommand(origin: LiveOrigin, user: LiveUser): void {
+    for (const e of this.touch(origin, user)) e.commands++;
   }
 
   recordLike(origin: LiveOrigin, user: LiveUser, count: number): void {
-    for (const e of this.touch(origin, { id: user.userId, name: user.displayName, avatarUrl: user.avatarUrl })) {
-      e.likes += Math.max(0, count);
-    }
-  }
-
-  /** Compatibilidade: eventos do formato antigo (fonte simulada). */
-  record(event: LiveEvent, origin: LiveOrigin = 'SIMULATED'): void {
-    const u = { id: event.userId ?? event.user, name: event.user, avatarUrl: event.avatarUrl };
-    if (event.kind === 'gift') {
-      const repeat = Math.max(1, event.repeat);
-      for (const e of this.touch(origin, u)) {
-        e.gifts += repeat;
-        e.coins += (this.rules.giftCoins[event.gift] ?? 1) * repeat;
-      }
-    } else if (event.kind === 'like') {
-      for (const e of this.touch(origin, u)) e.likes += Math.max(0, event.count);
-    } else {
-      this.touch(origin, u);
-    }
+    for (const e of this.touch(origin, user)) e.likes += Math.max(0, count);
   }
 
   /** Nova rodada: zera os rankings da rodada (a sessão continua). */
@@ -96,10 +68,11 @@ export class SupporterTracker {
     return [...this.data[origin][scope].values()];
   }
 
-  topSupporters(limit = 5, scope: RankingScope = 'round', origin: LiveOrigin = this.activeOrigin): SupporterEntry[] {
+  /** Quem mais participou com comandos do chat. */
+  topParticipants(limit = 5, scope: RankingScope = 'round', origin: LiveOrigin = this.activeOrigin): SupporterEntry[] {
     return this.entries(scope, origin)
-      .filter((e) => e.gifts > 0)
-      .sort((a, b) => b.coins - a.coins || b.gifts - a.gifts || a.name.localeCompare(b.name))
+      .filter((e) => e.commands > 0)
+      .sort((a, b) => b.commands - a.commands || a.name.localeCompare(b.name))
       .slice(0, limit)
       .map((e) => ({ ...e }));
   }
@@ -110,9 +83,5 @@ export class SupporterTracker {
       .sort((a, b) => b.likes - a.likes || a.name.localeCompare(b.name))
       .slice(0, limit)
       .map((e) => ({ ...e }));
-  }
-
-  topSupporter(scope: RankingScope = 'round', origin: LiveOrigin = this.activeOrigin): SupporterEntry | null {
-    return this.topSupporters(1, scope, origin)[0] ?? null;
   }
 }

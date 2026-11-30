@@ -123,34 +123,57 @@ export interface ConnectionStatus {
   providerNote?: string;
 }
 
-/** Presente do catálogo do provedor — nunca inventado: vem do provedor. */
-export interface GiftCatalogEntry {
-  giftId: string;
-  name: string;
-  imageUrl?: string;
-  /** Valor informado pelo provedor (diamantes/moedas). */
-  unitValue?: number;
-  available?: boolean;
+/**
+ * Interações GRATUITAS do chat (iguais para todos os espectadores).
+ * Presentes pagos não geram nenhum efeito no jogo — não há configuração que
+ * os vincule a recompensas.
+ */
+export interface InteractionSettings {
+  /** Comandos do chat (!maçã / !bomba) ativos. */
+  commandsEnabled: boolean;
+  /** Maçãs adicionadas por comando !maçã. */
+  applesPerCommand: number;
+  /** Bombas adicionadas por comando !bomba. */
+  bombsPerCommand: number;
+  /** Intervalo mínimo entre comandos do MESMO espectador (ms). */
+  userCooldownMs: number;
+  /** Limite de comandos simultâneos: no máximo N comandos (de todos) por janela. */
+  maxCommandsPerWindow: number;
+  /** Duração da janela do limite acima (ms). */
+  windowMs: number;
 }
 
-export type GiftAction = 'APPLE' | 'BOMB';
+/** Valores iniciais (fonte única: jogo e servidor). */
+export const DEFAULT_INTERACTIONS: InteractionSettings = {
+  commandsEnabled: true,
+  applesPerCommand: 3,
+  bombsPerCommand: 3,
+  userCooldownMs: 30_000,
+  maxCommandsPerWindow: 5,
+  windowMs: 10_000,
+};
 
-/** Associação presente → ação no jogo (editável sem mexer no código). */
-export interface GiftMapping {
-  /** Nome de referência provisório (ex.: "Rosa"). */
-  reference: string;
-  /** Nomes do catálogo que podem ser vinculados automaticamente. */
-  matchNames: string[];
-  /** Identificador real do catálogo (ausente = ainda não vinculado). */
-  giftId?: string;
-  giftName?: string;
-  imageUrl?: string;
-  unitValue?: number;
-  action: GiftAction;
-  quantity: number;
-  active: boolean;
-  /** Vinculado automaticamente por nome (revisar no painel). */
-  autoLinked?: boolean;
+/** Limites aceitos pelo painel (validação de tudo que chega de fora). */
+export const INTERACTION_LIMITS = {
+  applesPerCommand: [1, 20],
+  bombsPerCommand: [1, 20],
+  userCooldownMs: [5_000, 600_000],
+  maxCommandsPerWindow: [1, 50],
+  windowMs: [1_000, 120_000],
+} as const;
+
+/** Valida configurações recebidas (painel/servidor). null = inválidas. */
+export function validateInteractionSettings(raw: unknown): InteractionSettings | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.commandsEnabled !== 'boolean') return null;
+  const out: Record<string, unknown> = { commandsEnabled: o.commandsEnabled };
+  for (const [k, [min, max]] of Object.entries(INTERACTION_LIMITS)) {
+    const v = num(o[k], min, max);
+    if (v === null) return null;
+    out[k] = Math.round(v);
+  }
+  return out as unknown as InteractionSettings;
 }
 
 /** Registro do histórico de interações. */
@@ -167,8 +190,7 @@ export interface HistoryEntry {
 export type ServerMessage =
   | { kind: 'status'; status: ConnectionStatus }
   | { kind: 'event'; event: NormalizedLiveEvent }
-  | { kind: 'catalog'; gifts: GiftCatalogEntry[] }
-  | { kind: 'mappings'; mappings: GiftMapping[] }
+  | { kind: 'settings'; settings: InteractionSettings }
   | { kind: 'log'; entry: Omit<HistoryEntry, 'id'> }
   | { kind: 'pong'; at: number };
 
@@ -285,31 +307,6 @@ export function validateEvent(raw: unknown): NormalizedLiveEvent | null {
     default:
       return null;
   }
-}
-
-/** Valida uma lista de mapeamentos editada no painel. */
-export function validateMappings(raw: unknown): GiftMapping[] | null {
-  if (!Array.isArray(raw) || raw.length > 200) return null;
-  const out: GiftMapping[] = [];
-  for (const r of raw) {
-    if (!r || typeof r !== 'object') return null;
-    const o = r as Record<string, unknown>;
-    const quantity = num(o.quantity, 1, 10_000);
-    if ((o.action !== 'APPLE' && o.action !== 'BOMB') || quantity === null) return null;
-    out.push({
-      reference: sanitizeText(o.reference, 40) || 'Presente',
-      matchNames: Array.isArray(o.matchNames) ? o.matchNames.map((m) => sanitizeText(m, 40)).filter(Boolean).slice(0, 10) : [],
-      giftId: o.giftId ? sanitizeText(String(o.giftId), 40) : undefined,
-      giftName: o.giftName ? sanitizeText(o.giftName, 40) : undefined,
-      imageUrl: sanitizeUrl(o.imageUrl),
-      unitValue: num(o.unitValue, 0, 1_000_000) ?? undefined,
-      action: o.action,
-      quantity: Math.floor(quantity),
-      active: o.active === true,
-      autoLinked: o.autoLinked === true,
-    });
-  }
-  return out;
 }
 
 /** Resumo curto de um evento (histórico / último evento). */

@@ -4,6 +4,7 @@ import { ControlPanel } from './ControlPanel';
 import { ViewerHighlight } from './ViewerHighlight';
 import { EventFeed } from './EventFeed';
 import { FlowOverlay } from './FlowOverlay';
+import type { InteractionSettings } from '../integration/liveProtocol';
 import { Stage, useStageMetrics } from './Stage';
 import { openStreamWindow, streamParams } from './streamWindow';
 import { StatsBar } from './StatsBar';
@@ -110,7 +111,8 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
         <header className="mb-8 flex items-center justify-between">
           <div>
             <h1 className="title-gold text-[88px] font-black leading-none tracking-tight">SNAKE LIVE</h1>
-            <p className="mt-3 text-[26px] text-white/50">Mande presentes para alimentar a cobrinha 🍎</p>
+            <p className="mt-3 text-[26px] text-white/50">Será que a cobrinha consegue preencher todo o tabuleiro?</p>
+            <FreeCommandsHint settings={live.settings} />
           </div>
           <div className="flex flex-col items-end gap-2">
             <span className={`rounded-xl px-4 py-1.5 text-[24px] font-black tracking-widest ${liveOn || live.status?.state === 'CONNECTED' ? 'live-pulse bg-rose-600' : 'bg-white/10 text-white/50'}`}>
@@ -171,7 +173,6 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
           {!streamMode && (
             <ControlPanel
               liveMode={liveMode}
-              mappings={live.mappings}
               onAdmin={() => setAdminOpen(true)}
               hud={hud}
               dispatch={dispatch}
@@ -199,6 +200,17 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
       )}
       {streamParams().fps && <FpsMeter canvasPixels={canvasPixels} />}
     </>
+  );
+}
+
+/** Indicação discreta das interações gratuitas (mesmas para todos). */
+function FreeCommandsHint({ settings }: { settings: InteractionSettings }) {
+  if (!settings.commandsEnabled) return null;
+  return (
+    <p data-hint="comandos" className="mt-2 text-[20px] text-white/35">
+      💬 comente <b className="text-white/55">!maçã</b> (+{settings.applesPerCommand} 🍎) ou{' '}
+      <b className="text-white/55">!bomba</b> (+{settings.bombsPerCommand} 💣) · 1 a cada {Math.round(settings.userCooldownMs / 1000)} s
+    </p>
   );
 }
 

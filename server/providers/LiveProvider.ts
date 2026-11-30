@@ -1,4 +1,4 @@
-import type { GiftCatalogEntry, NormalizedLiveEvent } from '../../src/integration/liveProtocol';
+import type { NormalizedLiveEvent } from '../../src/integration/liveProtocol';
 
 /** Usuário não está transmitindo agora (não é erro: aguardar). */
 export class StreamOfflineError extends Error {
@@ -41,6 +41,4 @@ export interface LiveProvider {
   /** Conecta à LIVE do perfil. Lança StreamOfflineError se não estiver ao vivo. */
   connect(username: string, handlers: ProviderHandlers): Promise<{ roomId?: string; viewerCount?: number }>;
   disconnect(): Promise<void>;
-  /** Catálogo de presentes disponível para a sala conectada (dados reais). */
-  fetchGifts(): Promise<GiftCatalogEntry[]>;
 }

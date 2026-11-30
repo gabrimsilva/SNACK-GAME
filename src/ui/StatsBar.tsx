@@ -32,14 +32,15 @@ export function StatsBar({ hud }: { hud: HudSnapshot }) {
         <Chip>
           🐍 <b className="text-amber-300 tabular-nums">{hud.length}</b>/{hud.boardSize} ({fill}%)
         </Chip>
+        {/* Itens pedidos pelo chat (origem "gift" no motor = item vindo de espectadores). */}
         {hud.giftApples + hud.giftBombs > 0 && (
           <Chip>
-            🎁 🍎{hud.giftApples} 💣{hud.giftBombs}
+            💬 🍎{hud.giftApples} 💣{hud.giftBombs}
           </Chip>
         )}
         {hud.queuedApples + hud.queuedBombs > 0 && (
           <Chip>
-            ⏳ fila 🎁 🍎{hud.queuedApples} 💣{hud.queuedBombs}
+            ⏳ fila 💬 🍎{hud.queuedApples} 💣{hud.queuedBombs}
           </Chip>
         )}
       </div>

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import type { GiftCatalogEntry, LiveUser, NormalizedLiveEvent } from '../../src/integration/liveProtocol';
+import type { LiveUser, NormalizedLiveEvent } from '../../src/integration/liveProtocol';
 import { sanitizeText, sanitizeUrl } from '../../src/integration/liveProtocol';
 import { StreamOfflineError, type LiveProvider, type ProviderAvailability, type ProviderHandlers } from './LiveProvider';
 
@@ -86,25 +86,6 @@ export class ConnectorProvider implements LiveProvider {
     } finally {
       this.conn = null;
     }
-  }
-
-  async fetchGifts(): Promise<GiftCatalogEntry[]> {
-    const c = this.conn as unknown as { fetchAvailableGifts?: () => Promise<unknown[]>; getAvailableGifts?: () => Promise<unknown[]> } | null;
-    const list = (await (c?.fetchAvailableGifts?.() ?? c?.getAvailableGifts?.())) ?? [];
-    const out: GiftCatalogEntry[] = [];
-    for (const g of list as Array<Record<string, unknown>>) {
-      const id = g.id ?? g.giftId;
-      if (id === undefined) continue;
-      const img = (g.image as Record<string, unknown> | undefined)?.url_list as string[] | undefined;
-      out.push({
-        giftId: String(id),
-        name: sanitizeText(g.name, 40) || String(id),
-        imageUrl: sanitizeUrl(img?.[0] ?? (g.icon as Record<string, unknown> | undefined)?.url_list),
-        unitValue: Number.isFinite(Number(g.diamond_count)) ? Number(g.diamond_count) : undefined,
-        available: g.disable === undefined ? undefined : !g.disable,
-      });
-    }
-    return out;
   }
 
   // ---------------------------------------------------------- normalização

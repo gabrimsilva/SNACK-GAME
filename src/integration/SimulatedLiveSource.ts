@@ -4,7 +4,7 @@ import type { LiveEvent, LiveEventSource } from './liveEvents';
 
 const USERS = ['ana.gamer', 'joao_live', 'mari🐍', 'pedrinho', 'luna', 'caio.dev', 'bia', 'rafa_ttk'];
 const GIFTS = ['rosa', 'rosa', 'rosa', 'coracao', 'caveira', 'galaxia', 'dinamite'];
-const COMMENTS = ['!maca', '!bomba', 'vai cobrinha!', '!maca', 'que IA top'];
+const COMMENTS = ['!maçã', '!bomba', 'vai cobrinha!', '!maca', 'que IA top', '!Maçã'];
 
 export interface SimulatedSourceOptions {
   /** Intervalo médio entre eventos (ms). */
@@ -12,7 +12,7 @@ export interface SimulatedSourceOptions {
   seed: number;
 }
 
-/** Gera eventos falsos de live em intervalos aleatórios — apenas para testes. */
+/** Gera eventos falsos de live em intervalos aleatórios — apenas para testes (sempre SIMULATED). */
 export class SimulatedLiveSource implements LiveEventSource {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private readonly rng: Rng;
@@ -31,10 +31,11 @@ export class SimulatedLiveSource implements LiveEventSource {
 
   private rawEvent(user: string): LiveEvent {
     const roll = this.rng.next();
-    if (roll < 0.4) return { kind: 'like', user, count: 5 + this.rng.int(20) };
-    if (roll < 0.65) return { kind: 'gift', user, gift: this.rng.pick(GIFTS), repeat: 1 + this.rng.int(2) };
-    if (roll < 0.75) return { kind: 'follow', user };
-    if (roll < 0.82) return { kind: 'share', user };
+    // Presentes aparecem só para verificar que NÃO alteram o jogo.
+    if (roll < 0.3) return { kind: 'like', user, count: 5 + this.rng.int(20) };
+    if (roll < 0.4) return { kind: 'gift', user, gift: this.rng.pick(GIFTS), repeat: 1 + this.rng.int(2) };
+    if (roll < 0.5) return { kind: 'follow', user };
+    if (roll < 0.55) return { kind: 'share', user };
     return { kind: 'comment', user, text: this.rng.pick(COMMENTS) };
   }
 

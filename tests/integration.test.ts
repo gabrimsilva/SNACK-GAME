@@ -1,39 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { createGame } from '../src/game';
-import { LiveBridge } from '../src/integration/LiveBridge';
-import { mapLiveEvent } from '../src/integration/liveEvents';
+import { toNormalized } from '../src/integration/liveEvents';
 import { SimulatedLiveSource } from '../src/integration/SimulatedLiveSource';
 
-describe('mapeamento de eventos da live', () => {
-  it('converte presentes, likes e comandos de chat', () => {
-    expect(mapLiveEvent({ kind: 'gift', user: 'a', gift: 'rosa', repeat: 2 })).toEqual([
-      { type: 'ADD_APPLES', count: 6, source: 'gift:a' },
-    ]);
-    expect(mapLiveEvent({ kind: 'gift', user: 'a', gift: 'caveira', repeat: 1 })[0]).toMatchObject({
-      type: 'ADD_BOMBS',
-      count: 3,
+describe('fonte simulada', () => {
+  it('converte eventos simulados para o protocolo interno, sempre como SIMULATED', () => {
+    expect(toNormalized({ kind: 'comment', user: 'a', text: '!maca' }, 'sim:1', 5)).toMatchObject({
+      type: 'chat',
+      origin: 'SIMULATED',
+      eventId: 'sim:1',
+      comment: '!maca',
+      user: { userId: 'a', displayName: 'a' },
     });
-    expect(mapLiveEvent({ kind: 'like', user: 'a', count: 12 })[0]).toMatchObject({ count: 2 });
-    expect(mapLiveEvent({ kind: 'like', user: 'a', count: 2 })).toEqual([]);
-    expect(mapLiveEvent({ kind: 'comment', user: 'a', text: ' !BOMBA ' })[0]).toMatchObject({
-      type: 'ADD_BOMBS',
-      count: 1,
+    expect(toNormalized({ kind: 'gift', user: 'a', gift: 'rosa', repeat: 2 }, 'sim:2', 5)).toMatchObject({
+      type: 'gift',
+      origin: 'SIMULATED',
+      repeatCount: 2,
     });
-    expect(mapLiveEvent({ kind: 'comment', user: 'a', text: 'oi' })).toEqual([]);
+    expect(toNormalized({ kind: 'follow', user: 'a' }, 'sim:3', 5).type).toBe('follow');
   });
 
-  it('a ponte entrega os comandos ao motor', () => {
-    const game = createGame({ seed: 9 });
-    const bridge = new LiveBridge((c) => game.dispatch(c));
-    bridge.handle({ kind: 'gift', user: 'x', gift: 'galaxia', repeat: 1 });
-    const s = game.getState();
-    const gifts = [...s.apples].filter((c) => s.appleOrigin.get(c) === 'gift');
-    expect(gifts).toHaveLength(30);
-  });
-
-  it('fonte simulada é determinística por semente', () => {
+  it('é determinística por semente e gera comandos do chat', () => {
     const a = new SimulatedLiveSource({ seed: 11 });
     const b = new SimulatedLiveSource({ seed: 11 });
     for (let i = 0; i < 20; i++) expect(a.nextEvent()).toEqual(b.nextEvent());
+    const evs = Array.from({ length: 200 }, () => a.nextEvent());
+    expect(evs.some((e) => e.kind === 'comment' && /^!/.test(e.text))).toBe(true);
   });
 });

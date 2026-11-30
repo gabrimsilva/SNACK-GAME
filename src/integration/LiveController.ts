@@ -1,15 +1,16 @@
 import type { GameCommand } from '../engine/types';
-import { GiftEventProcessor, type GiftProcessorOptions } from './GiftEventProcessor';
+import { ChatCommandProcessor, type ChatCommandOptions, type CommandAction, type IgnoreReason } from './ChatCommandProcessor';
 import type { HighlightQueue } from './HighlightQueue';
-import { describeLiveEvent, type LiveEvent } from './liveEvents';
+import { toNormalized, type LiveEvent } from './liveEvents';
 import {
+  DEFAULT_INTERACTIONS,
   describeNormalized,
   type ConnectionStatus,
-  type GiftCatalogEntry,
-  type GiftMapping,
   type HistoryEntry,
+  type InteractionSettings,
   type LiveMode,
   type LiveOrigin,
+  type LiveUser,
   type NormalizedLiveEvent,
   type ServerMessage,
 } from './liveProtocol';
@@ -23,28 +24,34 @@ export interface LiveControllerDeps {
   now?: () => number;
   wsUrl?: string;
   socketFactory?: (url: string) => SocketLike;
-  processor?: Partial<GiftProcessorOptions>;
+  commands?: Partial<ChatCommandOptions>;
   historySize?: number;
-  /** Chamado quando um presente REAL/SIMULADO gera itens (feed da tela). */
-  onGift?: (info: { origin: LiveOrigin; displayName: string; giftName: string; units: number; items: number; action: 'APPLE' | 'BOMB' }) => void;
+  /** Comando gratuito aceito (feed da tela). */
+  onCommand?: (info: { origin: LiveOrigin; user: LiveUser; action: CommandAction; items: number }) => void;
+  /** Novo seguidor: agradecimento discreto, sem recompensa. */
+  onFollow?: (info: { origin: LiveOrigin; user: LiveUser }) => void;
 }
 
-const IGNORE_LABEL: Record<string, string> = {
+const IGNORE_LABEL: Record<IgnoreReason, string> = {
+  disabled: 'comandos desativados',
+  'not-command': 'não é comando',
   duplicate: 'duplicado',
-  historical: 'histórico da conexão',
-  'stale-streak': 'combo desatualizado',
-  unmapped: 'presente não mapeado',
-  inactive: 'mapeamento inativo',
+  historical: 'mensagem anterior à conexão',
+  cooldown: 'aguarde o intervalo',
+  'rate-limit': 'limite de comandos simultâneos',
 };
 
 /**
  * Orquestra os dois modos do jogo:
- * - SIMULATION: fonte simulada atual (eventos marcados como SIMULATED, nunca
- *   contabilizados como reais);
- * - TIKTOK_LIVE: eventos REAIS vindos do backend via WebSocket; presentes
- *   passam pelo GiftEventProcessor (idempotente) antes de virar itens.
- * Também mantém histórico, rankings e a fila de destaques. Falhas de conexão
- * nunca afetam o motor: no pior caso, nenhum presente chega.
+ * - SIMULATION: fonte simulada (eventos SIMULATED, nunca contabilizados como reais);
+ * - TIKTOK_LIVE: eventos REAIS vindos do backend via WebSocket.
+ *
+ * Regras de interação (iguais para todos; o jogo nunca depende delas):
+ * - comentário !maçã / !bomba → itens, com intervalo por espectador e limite global;
+ * - presente → apenas registrado no histórico (nenhum efeito no jogo);
+ * - seguidor → agradecimento discreto, sem recompensa;
+ * - curtidas → apenas contabilizadas; compartilhamento → apenas registrado.
+ * Falhas de conexão nunca afetam o motor.
  */
 export class LiveController {
   mode: LiveMode = 'SIMULATION';
@@ -56,19 +63,22 @@ export class LiveController {
   unverifiedPolicy: 'ignore' | 'simulate' = 'ignore';
   status: ConnectionStatus | null = null;
   socketState: SocketState = 'idle';
-  catalog: GiftCatalogEntry[] = [];
-  mappings: GiftMapping[] = [];
   readonly history: HistoryEntry[] = [];
-  readonly processor: GiftEventProcessor;
+  readonly commands: ChatCommandProcessor;
   private source: WebSocketLiveSource | null = null;
   private listeners = new Set<() => void>();
   private seq = 0;
+  private simSeq = 0;
   private sessionKey = '';
   private readonly now: () => number;
 
   constructor(private readonly deps: LiveControllerDeps) {
     this.now = deps.now ?? (() => Date.now());
-    this.processor = new GiftEventProcessor(() => this.mappings, deps.processor);
+    this.commands = new ChatCommandProcessor(DEFAULT_INTERACTIONS, deps.commands);
+  }
+
+  get settings(): InteractionSettings {
+    return this.commands.settings;
   }
 
   onChange(fn: () => void): () => void {
@@ -91,6 +101,12 @@ export class LiveController {
     this.mode = mode;
     this.deps.tracker.activeOrigin = mode === 'TIKTOK_LIVE' ? 'REAL' : 'SIMULATED';
     this.log('SYSTEM', 'modo', mode === 'TIKTOK_LIVE' ? 'Modo TIKTOK LIVE ativado.' : 'Modo SIMULAÇÃO ativado.', 'info');
+  }
+
+  /** Configurações das interações (painel / servidor). */
+  setSettings(s: InteractionSettings) {
+    this.commands.setSettings(s);
+    this.changed();
   }
 
   /** Abre o canal com o backend (status sempre; eventos só no modo LIVE). */
@@ -133,18 +149,13 @@ export class LiveController {
         if (key && key !== this.sessionKey) {
           if (this.sessionKey.split('|')[0] !== (m.status.roomId ?? '')) this.deps.tracker.resetSession('REAL');
           this.sessionKey = key;
-          this.processor.startSession(m.status.connectedAt ?? this.now());
+          this.commands.startSession(m.status.connectedAt ?? this.now());
         }
         this.changed();
         return;
       }
-      case 'catalog':
-        this.catalog = Array.isArray(m.gifts) ? m.gifts.slice(0, 1000) : [];
-        this.changed();
-        return;
-      case 'mappings':
-        this.mappings = m.mappings;
-        this.changed();
+      case 'settings':
+        this.setSettings(m.settings);
         return;
       case 'log':
         this.log('SYSTEM', String(m.entry?.kind ?? 'servidor').slice(0, 30), String(m.entry?.summary ?? '').slice(0, 200), m.entry?.status ?? 'info');
@@ -185,47 +196,49 @@ export class LiveController {
     }
     const origin = ev.origin;
     switch (ev.type) {
-      case 'gift': {
-        const d = this.processor.process(ev, this.now());
+      case 'chat': {
+        const d = this.commands.process(ev, this.now());
         if (d.result === 'applied') {
           this.deps.dispatch(d.command);
-          this.deps.tracker.recordGift(origin, ev.user, d.units, d.value);
+          this.deps.tracker.recordCommand(origin, ev.user);
           this.deps.highlights.push(
             {
               origin,
               userId: ev.user.userId,
               displayName: ev.user.displayName,
               avatarUrl: ev.user.avatarUrl,
-              giftId: ev.giftId,
-              giftName: d.mapping.giftName ?? ev.giftName,
-              giftImageUrl: d.mapping.imageUrl ?? ev.giftImageUrl,
-              units: d.units,
+              action: d.action,
               items: d.items,
-              action: d.mapping.action,
             },
             this.now(),
           );
-          this.deps.onGift?.({
-            origin,
-            displayName: ev.user.displayName,
-            giftName: d.mapping.giftName ?? ev.giftName,
-            units: d.units,
-            items: d.items,
-            action: d.mapping.action,
-          });
-          const what = d.mapping.action === 'APPLE' ? 'maçãs' : 'bombas';
-          this.log(origin, 'presente', `${ev.user.displayName} enviou ${ev.giftName} x${d.units} — +${d.items} ${what}`, 'applied');
-        } else if (d.result === 'pending') {
-          this.log(origin, 'presente', `${describeNormalized(ev)} — aguardando fim do combo`, 'info');
+          this.deps.onCommand?.({ origin, user: ev.user, action: d.action, items: d.items });
+          const what = d.action === 'APPLE' ? 'maçãs' : 'bombas';
+          this.log(origin, 'comando', `${describeNormalized(ev)} — +${d.items} ${what}`, 'applied');
+        } else if (d.reason === 'not-command') {
+          this.log(origin, 'chat', describeNormalized(ev), 'ok');
         } else {
-          const status = d.reason === 'duplicate' || d.reason === 'stale-streak' ? 'duplicate' : 'ignored';
-          this.log(origin, 'presente', `${describeNormalized(ev)} — ignorado (${IGNORE_LABEL[d.reason]})`, status);
+          const wait = d.retryInMs ? ` (${Math.ceil(d.retryInMs / 1000)} s)` : '';
+          this.log(
+            origin,
+            'comando',
+            `${describeNormalized(ev)} — ignorado: ${IGNORE_LABEL[d.reason]}${wait}`,
+            d.reason === 'duplicate' ? 'duplicate' : 'ignored',
+          );
         }
         return;
       }
+      case 'gift':
+        // Presentes não alteram o jogo nem rankings: apenas registro.
+        this.log(origin, 'presente', `${describeNormalized(ev)} — sem efeito no jogo`, 'info');
+        return;
       case 'like':
         this.deps.tracker.recordLike(origin, ev.user, ev.count);
         this.log(origin, 'curtida', describeNormalized(ev), 'ok');
+        return;
+      case 'follow':
+        this.deps.onFollow?.({ origin, user: ev.user });
+        this.log(origin, 'seguidor', `${describeNormalized(ev)} — agradecimento exibido`, 'ok');
         return;
       case 'viewers':
         if (this.status) this.status = { ...this.status, viewerCount: ev.viewerCount };
@@ -236,51 +249,9 @@ export class LiveController {
     }
   }
 
-  /** Evento da fonte SIMULADA atual (formato antigo), sempre marcado SIMULATED. */
-  recordSimulated(event: LiveEvent, commands: GameCommand[]) {
-    const items = commands.reduce((n, c) => n + (c.type === 'ADD_APPLES' || c.type === 'ADD_BOMBS' ? c.count : 0), 0);
-    if (event.kind === 'gift' && items > 0) {
-      const bombs = commands.some((c) => c.type === 'ADD_BOMBS');
-      this.deps.highlights.push(
-        {
-          origin: 'SIMULATED',
-          userId: event.userId ?? event.user,
-          displayName: event.user,
-          avatarUrl: event.avatarUrl,
-          giftId: `sim:${event.gift}`,
-          giftName: event.gift,
-          units: Math.max(1, event.repeat),
-          items,
-          action: bombs ? 'BOMB' : 'APPLE',
-        },
-        this.now(),
-      );
-    }
-    this.log('SIMULATED', event.kind, `${event.user} ${describeLiveEvent(event)}`, items > 0 ? 'applied' : 'ok');
-  }
-
-  /** Botão "testar" do cadastro: executa a ação do mapeamento como SIMULATED. */
-  testMapping(m: GiftMapping) {
-    const cmd: GameCommand =
-      m.action === 'APPLE'
-        ? { type: 'ADD_APPLES', count: m.quantity, source: 'teste' }
-        : { type: 'ADD_BOMBS', count: m.quantity, source: 'teste' };
-    this.deps.dispatch(cmd);
-    this.deps.highlights.push(
-      {
-        origin: 'SIMULATED',
-        userId: 'teste',
-        displayName: 'Teste',
-        giftId: m.giftId ?? `ref:${m.reference}`,
-        giftName: m.giftName ?? m.reference,
-        giftImageUrl: m.imageUrl,
-        units: 1,
-        items: m.quantity,
-        action: m.action,
-      },
-      this.now(),
-    );
-    this.log('SIMULATED', 'teste', `Teste de "${m.giftName ?? m.reference}" — +${m.quantity} ${m.action === 'APPLE' ? 'maçãs' : 'bombas'}`, 'applied');
+  /** Evento da fonte SIMULADA: mesmas regras dos eventos reais, sempre SIMULATED. */
+  recordSimulated(event: LiveEvent) {
+    this.processEvent(toNormalized(event, `sim:${++this.simSeq}`, this.now()));
   }
 
   /** Origem que os rankings exibem no modo atual. */

@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
 import type { ProviderId, ProviderOption, ServerMessage } from '../src/integration/liveProtocol';
-import { GiftMappingStore } from './giftMappingStore';
+import { InteractionSettingsStore } from './interactionSettingsStore';
 import type { LiveProvider } from './providers/LiveProvider';
 import { TikTokLiveService, type ServiceOptions } from './TikTokLiveService';
 
@@ -24,7 +24,8 @@ export interface SnakeServerOptions {
   host?: string;
   port?: number;
   allowedOrigins?: string[];
-  mappingFile?: string | null;
+  /** JSON local das configurações de interação (null = só em memória). */
+  interactionsFile?: string | null;
   service?: Partial<ServiceOptions>;
 }
 
@@ -34,11 +35,11 @@ const MAX_BODY = 64 * 1024;
  * Backend local do Snake Live:
  * - REST administrativo em /api/* (protegido por x-admin-token + checagem de Origin);
  * - WebSocket em /live: o jogo recebe status, eventos normalizados, catálogo,
- *   mapeamentos e registros. O WebSocket é somente leitura (não aceita comandos).
+ *   configurações das interações e registros. O WebSocket é somente leitura.
  */
 export function createSnakeServer(opts: SnakeServerOptions) {
   const service = new TikTokLiveService(opts.provider, opts.service, opts.providerId ?? 'none', opts.providerUrl);
-  const store = new GiftMappingStore(opts.mappingFile ?? null);
+  const store = new InteractionSettingsStore(opts.interactionsFile ?? null);
   const allowed = new Set(opts.allowedOrigins ?? []);
   const clients = new Set<WebSocket>();
 
@@ -117,20 +118,13 @@ export function createSnakeServer(opts: SnakeServerOptions) {
         }
         case 'POST /api/test':
           return send(res, 200, await service.test(b.username === undefined ? undefined : String(b.username)));
-        case 'GET /api/gifts':
-          return send(res, 200, { catalog: store.getCatalog(), mappings: store.list() });
-        case 'POST /api/gifts/refresh': {
-          const gifts = await service.fetchGifts();
-          const r = store.setCatalog(gifts);
-          broadcast({ kind: 'catalog', gifts: store.getCatalog() });
-          broadcast({ kind: 'mappings', mappings: store.list() });
-          return send(res, 200, { catalog: store.getCatalog(), mappings: store.list(), ...r });
-        }
-        case 'PUT /api/gifts/mappings': {
-          const saved = store.replace(b.mappings);
-          if (!saved) return send(res, 400, { error: 'mapeamentos inválidos (ou id fora do catálogo)' });
-          broadcast({ kind: 'mappings', mappings: saved });
-          return send(res, 200, { mappings: saved });
+        case 'GET /api/interactions':
+          return send(res, 200, { settings: store.get() });
+        case 'PUT /api/interactions': {
+          const saved = store.replace(b.settings);
+          if (!saved) return send(res, 400, { error: 'configurações de interação inválidas' });
+          broadcast({ kind: 'settings', settings: saved });
+          return send(res, 200, { settings: saved });
         }
         default:
           return send(res, 404, { error: 'rota não encontrada' });
@@ -162,8 +156,7 @@ export function createSnakeServer(opts: SnakeServerOptions) {
       });
       const hello: ServerMessage[] = [
         { kind: 'status', status: service.getStatus() },
-        { kind: 'catalog', gifts: store.getCatalog() },
-        { kind: 'mappings', mappings: store.list() },
+        { kind: 'settings', settings: store.get() },
       ];
       for (const m of hello) ws.send(JSON.stringify(m));
     });

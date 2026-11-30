@@ -1,5 +1,7 @@
 # Integração TikTok LIVE (Fase 2 e 2b — TikFinity)
 
+> **Interações gratuitas (diretrizes do TikTok).** Na primeira transmissão real, o TikTok suspendeu os presentes e restringiu a LIVE nas recomendações por 10 minutos por *solicitação artificial de presentes*. Desde então **presentes não alteram o jogo**: só os comandos gratuitos do chat (`!maçã`, `!bomba`) geram itens, com as mesmas regras para todos. Veja [Interações](#interações-regras-atuais).
+
 ## Situação do acesso à plataforma
 
 | Opção | Situação |
@@ -23,7 +25,7 @@ O sistema nunca pede senha do TikTok, não usa cookies de sessão e não tenta c
 TikTok LIVE ──(provedor)──► server/ (Node, local)
                               TikTokLiveService: estados, reconexão, saúde,
                                                  deduplicação por eventId
-                              GiftMappingStore:  cadastro de presentes (JSON)
+                              InteractionSettingsStore: configurações dos comandos do chat (JSON)
                               REST /api/* (token)   WebSocket /live (somente leitura)
                                          │
                          Vite (proxy /api e /live)
@@ -31,12 +33,13 @@ TikTok LIVE ──(provedor)──► server/ (Node, local)
 src/ (jogo, navegador)
   WebSocketLiveSource: 1 socket, reconexão progressiva, ping/pong, validação
   LiveController: modos SIMULAÇÃO × TIKTOK LIVE, histórico, rankings, destaques
-  GiftEventProcessor: idempotência, combos, mapeamento → ADD_APPLES/ADD_BOMBS
-  GameEngine: os presentes entram pela fila de itens já existente (origem GIFT)
+  ChatCommandProcessor: !maçã/!bomba → ADD_APPLES/ADD_BOMBS (idempotência, intervalo
+                        por espectador, limite global, mensagens antigas)
+  GameEngine: os itens pedidos pelo chat entram pela fila já existente (origem "gift" no motor)
 ```
 
-- **Falhas não param o jogo:** se o servidor, o provedor ou a rede falharem, a partida continua autônoma; só deixam de chegar presentes.
-- **Inteligência da cobra intocada:** a IA não sabe quantos presentes chegaram, nem o valor deles.
+- **Falhas não param o jogo:** se o servidor, o provedor ou a rede falharem, a partida continua autônoma; só deixam de chegar os comandos do chat.
+- **Inteligência da cobra intocada:** a IA não sabe de onde vieram os itens.
 
 ## Configuração
 
@@ -54,7 +57,7 @@ src/ (jogo, navegador)
 | `LIVE_PROVIDER` | `none` | provedor inicial: `none`, `tikfinity` ou `connector` (pode ser trocado no painel) |
 | `TIKFINITY_URL` | `ws://localhost:21213/` | endereço do WebSocket do TikFinity (só `ws://`/`wss://` em localhost) |
 | `TIKTOK_SIGN_API_KEY` | vazio | chave do serviço de assinatura, se o conector exigir |
-| `GIFT_MAPPING_FILE` | `server/data/gift-mapping.local.json` | cadastro de presentes (fora do git) |
+| `INTERACTIONS_FILE` | `server/data/interactions.local.json` | configurações das interações do chat (fora do git) |
 
 ## Conectar pelo TikFinity
 
@@ -69,7 +72,7 @@ src/ (jogo, navegador)
 5. **Conectar:** na aba **TikTok LIVE**, clique em **Conectar** (não há campo de @username: vale a conta conectada no TikFinity). Confira os dois status, que são independentes:
    - **Conexão com o TikFinity:** Conectado / Reconectando / Erro — diz se o Snake alcança o aplicativo;
    - **Transmissão TikTok:** "Sem dados da transmissão ainda" → "Recebendo eventos da transmissão" quando chega o primeiro evento confirmado (volta a "Sem dados…" após 3 min sem eventos confirmados) → "Transmissão encerrada".
-6. **Presentes:** quando espectadores enviarem presentes, abra a aba **Presentes** e clique em **↻ Atualizar catálogo**. O TikFinity não fornece uma lista completa de presentes, por isso o catálogo contém **somente os presentes já observados nesta sessão** (ID, nome, imagem e valor reais). Vincule cada referência (Rosa, Donut…), revise a quantidade, marque **ativo** e clique em **Salvar**. Dica: peça a alguém para enviar uma Rosa logo no início, ou envie você mesmo de outra conta.
+6. **Interações:** na aba **Interações**, confira se os comandos do chat estão ativos e as quantidades (padrão: 3 🍎 / 3 💣, 1 comando a cada 30 s por espectador, até 5 comandos a cada 10 s no total). Clique em **Salvar** se mudar algo. Os contadores mostram comandos recebidos, aplicados e ignorados por motivo.
 7. **Transmitir:** rode `npm run janela` (janela exclusiva 9:16, já no modo TIKTOK LIVE) e adicione-a como **Captura de janela** no TikTok LIVE Studio. Limites de resolução e alternativas em [TRANSMISSAO.md](TRANSMISSAO.md).
 
 Se aparecer **"TikFinity não encontrado em ws://localhost:21213/ — abra o TikFinity Desktop neste computador."**, o aplicativo está fechado ou em outra porta. O Snake continua tentando sozinho (2, 4, 8… s) e o jogo segue normalmente.
@@ -102,9 +105,10 @@ A documentação do TikFinity não informa como distinguir um evento de teste de
 ### Garantias mantidas
 
 - **Idempotência:** `eventId = tf:<tipo>:<msgId>`; mensagens repetidas são descartadas no servidor e no jogo.
-- **Combos:** só a diferença do `repeatCount` acumulado vira item; fim de combo repetido não duplica.
+- **Presentes:** normalizados e registrados no histórico como "sem efeito no jogo"; não geram itens, destaques nem ranking.
 - **Queda/fechamento do TikFinity:** reconexão com espera progressiva; o silêncio (LIVE parada) não força reconexão.
 - **Separação real × simulado:** no modo TIKTOK LIVE só eventos REAL aplicam itens e entram no ranking.
+- **Mensagens antigas:** comandos com horário anterior à conexão (reenvio na reconexão) são ignorados.
 
 ## Conectar uma conta (conector não oficial)
 
@@ -121,22 +125,52 @@ A documentação do TikFinity não informa como distinguir um evento de teste de
    - Transmissão encerrada;
    - Erro.
 4. Mude o modo para **TIKTOK LIVE**. No modo SIMULAÇÃO, os eventos reais são registrados como ignorados.
-5. Na aba **Presentes**:
-   - clique em **Atualizar catálogo** para carregar os presentes reais da sala;
-   - vincule cada referência a um presente do catálogo, revise e ative;
-   - clique em **Salvar**.
+5. Na aba **Interações**, confira as configurações dos comandos do chat.
 6. Para capturar no TikTok LIVE Studio, use `npm run janela` (janela exclusiva 9:16) ou **Modo live** (esconde os controles). Veja [TRANSMISSAO.md](TRANSMISSAO.md).
 
-## Presentes
+## Interações (regras atuais)
 
-- A tabela inicial (Rosa 3🍎, Rosa vermelha 30🍎, Dinossauro 30💣, Donut 90🍎, Capivara 90💣, Presente especial 300🍎) está cadastrada **sem identificadores**: nenhum ID foi inventado.
-- Ao atualizar o catálogo, o sistema sugere vínculos por nome exato, por exemplo "Rose" ou "Donut". A sugestão fica **inativa** até você revisar e ativar.
-- Só é possível vincular IDs que existem no catálogo da sala.
-- Presentes não mapeados ou inativos aparecem no histórico e **não geram itens**.
-- **Combos (streaks):** o provedor reenvia a quantidade acumulada. O processador gera só a diferença em relação à última quantidade vista. O fim do combo, as repetições e as reconexões não duplicam nada. Também existe o modo `streakMode: 'onEnd'`, em que os itens só são gerados no fim do combo.
-- **Eventos históricos:** o conector é configurado para não processar os dados iniciais (`processInitialData: false`). Além disso, eventos anteriores ao início da sessão são ignorados.
+O jogo é entretenimento autônomo: a cobra joga sozinha e a partida nunca depende de espectadores, comentários, curtidas, presentes ou do TikFinity. A participação é gratuita e igual para todos.
 
-## Segurança e privacidade
+| Evento | Ação no jogo |
+|---|---|
+| Comentário `!maçã` (aceita `!maça`, `!maca`, maiúsculas; pode ter texto depois) | +3 maçãs |
+| Comentário `!bomba` | +3 bombas |
+| Outro comentário | só registrado no histórico |
+| Presente | **nenhuma alteração**: só registrado no histórico ("sem efeito no jogo") |
+| Novo seguidor | agradecimento discreto no rodapé ("obrigado por seguir! 💛"), sem recompensa |
+| Curtidas | apenas contadas (ranking "Curtidas"), sem metas |
+| Compartilhamento / assinatura | só registrados |
+
+Regras dos comandos (`src/integration/ChatCommandProcessor.ts`):
+
+- **Intervalo por espectador:** 1 comando a cada 30 s (pelo `userId`). Tentativas antes disso são ignoradas e não renovam o intervalo.
+- **Limite de comandos simultâneos:** no máximo 5 comandos (somando todos) a cada 10 s; o excedente é ignorado.
+- **Duplicados:** o mesmo `eventId` nunca é processado duas vezes (no servidor e no jogo).
+- **Mensagens antigas:** anteriores ao início da conexão (com 5 s de tolerância) são ignoradas.
+- Tudo configurável na aba **Interações** (ativar/desativar, quantidades, intervalo, limite e janela), salvo em `INTERACTIONS_FILE`. Não existe configuração que ligue presentes a recompensas.
+
+Na tela:
+
+- **Cabeçalho:** "Será que a cobrinha consegue preencher todo o tabuleiro?" e uma linha discreta com os comandos gratuitos (some quando os comandos estão desativados).
+- **Rodapé:** destaque de quem usou um comando, agradecimentos a novos seguidores e os últimos comandos.
+- **Resultados da rodada:** rankings "Participação no chat" (comandos aceitos) e "Curtidas". Não há ranking de presentes, "maior apoiador" ou valores.
+
+### Testar com o TikFinity numa transmissão real
+
+1. Abra o TikFinity Desktop, conecte a conta e inicie a LIVE (pode ser com poucos espectadores).
+2. `npm run server` e `npm run dev`; em ⚙ **Config.**: token, provedor **TikFinity**, **Conectar**. A aba **TikTok LIVE** deve mostrar "Conectado" e, após o primeiro evento, "Recebendo eventos da transmissão".
+3. Abra a janela de transmissão (`npm run janela`, ou a fonte Navegador do OBS com `http://localhost:5173/?live=1&modo=tiktok`).
+4. De outra conta (celular), comente na LIVE:
+   - `!maçã` → +3 🍎 no tabuleiro e destaque no rodapé;
+   - `!bomba` logo em seguida → **ignorado** (intervalo de 30 s); depois de 30 s → +3 💣;
+   - um comentário comum → nada acontece no jogo;
+   - siga o perfil → "obrigado por seguir!".
+5. Na aba **Eventos** (Esc na janela de transmissão mostra os controles), confira cada linha REAL: `comando … +3 maçãs`, `… ignorado: aguarde o intervalo (N s)`, `seguidor … agradecimento exibido`.
+6. Se alguém enviar um presente, ele deve aparecer só no histórico como "sem efeito no jogo", sem item nem destaque.
+7. Feche e reabra o TikFinity durante a LIVE: o status passa por "Reconectando" e volta a "Conectado"; comandos antigos não são reaplicados.
+
+## Segurança e privacidade## Segurança e privacidade
 
 - **Credenciais:** ficam só no backend, em variáveis de ambiente. O frontend guarda o token apenas na sessão da aba.
 - **Proteção das rotas:** token comparado em tempo constante, checagem de origem e limite de 64 KB no corpo das requisições.
@@ -151,9 +185,8 @@ A documentação do TikFinity não informa como distinguir um evento de teste de
 ## Custos e limites
 
 - **Custos:** o projeto em si não tem custo. O conector não oficial pode depender de um serviço de assinatura de terceiros, que tem limites de uso e eventualmente plano pago (consulte o provedor).
-- **Valores dos presentes:** chegam na unidade informada pelo provedor (diamantes); eles não são convertidos em dinheiro.
-- **Imagens dos presentes:** vêm do CDN do TikTok. Confirme se você tem permissão para exibi-las na sua transmissão.
-- **Regras da plataforma:** respeite as regras do TikTok sobre automação, presentes e transmissões.
+- **Presentes:** não têm efeito no jogo nem aparecem na tela; o valor informado pelo provedor não é usado em nada.
+- **Regras da plataforma:** respeite as regras do TikTok sobre automação, presentes e transmissões. Não use nenhum mecanismo para contornar a moderação.
 
 ## Validações que dependem de uma transmissão real
 
@@ -161,14 +194,13 @@ Os testes automatizados usam um provedor simulado e um servidor WebSocket local 
 
 **TikFinity**
 1. Se os eventos reais trazem `msgId`, `createTime` e `userId` (senão seriam tratados como origem não confirmada) e se os testes do TikFinity chegam sem eles.
-2. Os campos reais de presente e combo (`giftType`, `repeatCount`, `repeatEnd`, `groupId`, `diamondCount`, `giftPictureUrl`).
+2. Se os comentários reais chegam com `comment` íntegro (acentos de "!maçã", emojis) e com `userId` estável por espectador (base do intervalo de 30 s).
 3. Se `createTime` chega em segundos ou milissegundos (os dois são aceitos).
 4. A frequência de `roomUser` e a reconexão quando o TikFinity é fechado/reaberto durante a LIVE.
 
 **Conector**
 1. O formato real dos eventos do conector: campos de presente, combo (`giftType`, `repeatEnd`, `groupId`), foto e `msgId`.
-2. O catálogo real (`fetchAvailableGifts`): IDs, nomes, imagens e valores.
 3. Se os eventos históricos são de fato descartados com `processInitialData: false`.
 4. A reconexão diante de quedas reais e o fim de transmissão.
 5. A contagem de espectadores (`roomUser`) e se as curtidas são atribuídas corretamente a cada espectador.
-6. A latência entre o presente e o item aparecer no tabuleiro.
+6. A latência entre o comentário e o item aparecer no tabuleiro.

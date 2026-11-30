@@ -5,8 +5,6 @@ import { bindGameAudio } from '../audio/gameAudio';
 import { SoundManager } from '../audio/SoundManager';
 import { countByOrigin } from '../engine/naturalSpawner';
 import { createGame } from '../game';
-import { LiveBridge } from '../integration/LiveBridge';
-import { describeLiveEvent } from '../integration/liveEvents';
 import { buildRoundResults, type RoundResults } from '../integration/roundResults';
 import { SimulatedLiveSource } from '../integration/SimulatedLiveSource';
 import { SupporterTracker } from '../integration/supporters';
@@ -156,47 +154,36 @@ export function useGameEngine(canvasPixels: number, boardCss: number, showPath: 
     setFeed((f) => [{ ...item, id: ++feedSeq.current }, ...f].slice(0, FEED_MAX));
   }, []);
 
-  // Integração TikTok LIVE / simulação (modos independentes).
+  // Integração TikTok LIVE / simulação (modos independentes). Só comandos
+  // gratuitos do chat geram itens; presentes não alteram o jogo.
   const liveRef = useRef<LiveController | null>(null);
   if (!liveRef.current) {
     liveRef.current = new LiveController({
       dispatch: (cmd) => engine.dispatch(cmd),
       tracker,
       highlights,
-      onGift: ({ origin, displayName, giftName, units, items, action }) =>
+      onCommand: ({ origin, user, action, items }) =>
         pushFeed({
-          user: displayName,
-          text: `enviou ${giftName}${units > 1 ? ` x${units}` : ''}${origin === 'SIMULATED' ? ' (simulado)' : ''}`,
+          user: user.displayName,
+          text: `pediu ${action === 'APPLE' ? 'maçãs' : 'bombas'}${origin === 'SIMULATED' ? ' (simulado)' : ''}`,
           effect: `+${items} ${action === 'APPLE' ? '🍎' : '💣'}`,
           tone: action === 'APPLE' ? 'apple' : 'bomb',
+          test: origin !== 'REAL',
+        }),
+      onFollow: ({ origin, user }) =>
+        pushFeed({
+          user: user.displayName,
+          text: `obrigado por seguir!${origin === 'SIMULATED' ? ' (simulado)' : ''}`,
+          effect: '💛',
+          tone: 'info',
           test: origin !== 'REAL',
         }),
     });
   }
   const live = liveRef.current;
 
-  const bridgeRef = useRef<LiveBridge | null>(null);
-  if (!bridgeRef.current) {
-    bridgeRef.current = new LiveBridge(
-      (cmd) => engine.dispatch(cmd),
-      ({ event, commands }) => {
-        tracker.record(event, 'SIMULATED');
-        live.recordSimulated(event, commands);
-        const apples = commands.reduce((n, c) => n + (c.type === 'ADD_APPLES' ? c.count : 0), 0);
-        const bombs = commands.reduce((n, c) => n + (c.type === 'ADD_BOMBS' ? c.count : 0), 0);
-        const effect = [apples ? `+${apples} 🍎` : '', bombs ? `+${bombs} 💣` : ''].filter(Boolean).join(' ');
-        pushFeed({
-          user: event.user,
-          text: describeLiveEvent(event),
-          effect: effect || '—',
-          tone: bombs ? 'bomb' : apples ? 'apple' : 'info',
-          test: true,
-        });
-      },
-    );
-  }
-  const bridge = bridgeRef.current;
   const sourceRef = useRef<SimulatedLiveSource | null>(null);
+  const simRunning = useRef(false);
 
   // Áudio: criado uma vez, ligado aos eventos do motor e desbloqueado
   // no primeiro gesto do usuário (regra de autoplay dos navegadores).
@@ -356,7 +343,7 @@ export function useGameEngine(canvasPixels: number, boardCss: number, showPath: 
     rendererRef.current?.resize(canvasPixels);
   }, [canvasPixels]);
 
-  useEffect(() => () => bridge.disconnect(), [bridge]);
+  useEffect(() => () => sourceRef.current?.stop(), []);
 
   // Canal com o backend: status sempre; eventos reais só no modo TIKTOK LIVE.
   useEffect(() => {
@@ -370,13 +357,14 @@ export function useGameEngine(canvasPixels: number, boardCss: number, showPath: 
 
   const setLiveMode = useCallback(
     (mode: LiveMode) => {
-      if (mode === 'TIKTOK_LIVE' && bridge.connected) {
-        bridge.disconnect(); // no modo LIVE não há eventos fictícios
+      if (mode === 'TIKTOK_LIVE' && simRunning.current) {
+        sourceRef.current?.stop(); // no modo LIVE não há eventos fictícios
+        simRunning.current = false;
         setLiveOn(false);
       }
       live.setMode(mode);
     },
-    [bridge, live],
+    [live],
   );
 
   const dispatch = useCallback(
@@ -389,21 +377,24 @@ export function useGameEngine(canvasPixels: number, boardCss: number, showPath: 
 
   const toggleLive = useCallback(() => {
     if (live.mode === 'TIKTOK_LIVE') return; // simulação desativada no modo LIVE
-    if (bridge.connected) {
-      bridge.disconnect();
+    if (simRunning.current) {
+      sourceRef.current?.stop();
+      simRunning.current = false;
       setLiveOn(false);
     } else {
+      sourceRef.current?.stop();
       sourceRef.current = new SimulatedLiveSource({ intervalMs: 1800 });
-      bridge.connect(sourceRef.current);
+      sourceRef.current.start((e) => live.recordSimulated(e));
+      simRunning.current = true;
       setLiveOn(true);
     }
-  }, [bridge, live]);
+  }, [live]);
 
   const simulateOne = useCallback(() => {
     if (live.mode === 'TIKTOK_LIVE') return;
     const src = sourceRef.current ?? (sourceRef.current = new SimulatedLiveSource());
-    bridge.handle(src.nextEvent());
-  }, [bridge, live]);
+    live.recordSimulated(src.nextEvent());
+  }, [live]);
 
   /** Flashes e tremores podem ser desligados (acessibilidade). */
   const toggleCalmEffects = useCallback(() => {

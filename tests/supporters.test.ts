@@ -3,31 +3,35 @@ import { avatarDataUrl, initials } from '../src/integration/avatar';
 import { SimulatedLiveSource } from '../src/integration/SimulatedLiveSource';
 import { SupporterTracker } from '../src/integration/supporters';
 
-describe('apoiadores (estrutura pronta para o TikTok)', () => {
-  it('ranqueia por valor dos presentes e por curtidas', () => {
+const u = (name: string, avatarUrl?: string, userId = name) => ({ userId, username: name, displayName: name, avatarUrl });
+
+describe('participação dos espectadores (somente interações gratuitas)', () => {
+  it('ranqueia por comandos do chat e por curtidas — sem valores de presentes', () => {
     const t = new SupporterTracker();
-    t.record({ kind: 'gift', user: 'luna', gift: 'rosa', repeat: 3 }); // 3
-    t.record({ kind: 'gift', user: 'caio', gift: 'coracao', repeat: 1 }); // 5
-    t.record({ kind: 'gift', user: 'luna', gift: 'coracao', repeat: 1 }); // 3 + 5 = 8
-    t.record({ kind: 'like', user: 'bia', count: 20 });
-    t.record({ kind: 'like', user: 'caio', count: 50 });
-    t.record({ kind: 'follow', user: 'pedro' });
-    expect(t.topSupporter()).toMatchObject({ name: 'luna', coins: 8, gifts: 4 });
-    expect(t.topSupporters().map((e) => e.name)).toEqual(['luna', 'caio']);
+    t.recordCommand('SIMULATED', u('luna'));
+    t.recordCommand('SIMULATED', u('caio'));
+    t.recordCommand('SIMULATED', u('luna'));
+    t.recordLike('SIMULATED', u('bia'), 20);
+    t.recordLike('SIMULATED', u('caio'), 50);
+    expect(t.topParticipants().map((e) => [e.name, e.commands])).toEqual([
+      ['luna', 2],
+      ['caio', 1],
+    ]);
     expect(t.topLikes().map((e) => [e.name, e.likes])).toEqual([
       ['caio', 50],
       ['bia', 20],
     ]);
+    expect(Object.keys(t.topParticipants()[0]).some((k) => /coin|gift|valor/i.test(k))).toBe(false);
   });
 
   it('usa userId e foto de perfil quando informados; zera por rodada', () => {
     const t = new SupporterTracker();
-    t.record({ kind: 'gift', user: 'Ana', userId: 'u1', avatarUrl: 'https://x/ana.jpg', gift: 'rosa', repeat: 1 });
-    t.record({ kind: 'gift', user: 'Ana B.', userId: 'u1', gift: 'rosa', repeat: 1 });
-    expect(t.topSupporters()).toHaveLength(1);
-    expect(t.topSupporter()).toMatchObject({ id: 'u1', name: 'Ana B.', avatarUrl: 'https://x/ana.jpg', coins: 2 });
+    t.recordCommand('SIMULATED', u('Ana', 'https://x/ana.jpg', 'u1'));
+    t.recordCommand('SIMULATED', u('Ana B.', undefined, 'u1'));
+    expect(t.topParticipants()).toHaveLength(1);
+    expect(t.topParticipants()[0]).toMatchObject({ id: 'u1', name: 'Ana B.', avatarUrl: 'https://x/ana.jpg', commands: 2 });
     t.resetRound();
-    expect(t.topSupporter()).toBeNull();
+    expect(t.topParticipants()).toEqual([]);
   });
 
   it('avatar local gerado a partir do nome (sem serviços externos)', () => {

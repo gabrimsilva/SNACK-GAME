@@ -1,4 +1,4 @@
-import { validateEvent, validateMappings, type ServerMessage } from './liveProtocol';
+import { validateEvent, validateInteractionSettings, type ServerMessage } from './liveProtocol';
 
 /** Subconjunto do WebSocket do navegador (permite simular nos testes). */
 export interface SocketLike {
@@ -181,14 +181,13 @@ export class WebSocketLiveSource {
         this.handlers?.onMessage({ kind: 'event', event });
         return;
       }
-      case 'mappings': {
-        const mappings = validateMappings(msg.mappings);
-        if (mappings) this.handlers?.onMessage({ kind: 'mappings', mappings });
+      case 'settings': {
+        const settings = validateInteractionSettings(msg.settings);
+        if (settings) this.handlers?.onMessage({ kind: 'settings', settings });
         else this.counters.invalid++;
         return;
       }
       case 'status':
-      case 'catalog':
       case 'log':
         // conteúdo exibido apenas como texto no painel
         this.handlers?.onMessage(msg as unknown as ServerMessage);

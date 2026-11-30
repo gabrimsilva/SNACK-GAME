@@ -3,7 +3,6 @@ import {
   normalizeUsername,
   type ConnectionState,
   type ConnectionStatus,
-  type GiftCatalogEntry,
   type HistoryEntry,
   type NormalizedLiveEvent,
   type ProviderId,
@@ -203,11 +202,6 @@ export class TikTokLiveService {
       return { ok: false, message: 'Usuário inválido.' };
     }
     return { ok: true, message: a.note ?? 'Provedor disponível.' };
-  }
-
-  async fetchGifts(): Promise<GiftCatalogEntry[]> {
-    if (this.status.state !== 'CONNECTED') throw new Error('Conecte-se a uma LIVE para carregar o catálogo.');
-    return this.provider.fetchGifts();
   }
 
   private clearTimers() {

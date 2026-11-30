@@ -1,5 +1,5 @@
 import type { GameCommand } from '../engine/types';
-import type { GiftMapping, LiveMode } from '../integration/liveProtocol';
+import type { LiveMode } from '../integration/liveProtocol';
 import type { HudSnapshot } from './useGameEngine';
 
 interface Props {
@@ -12,17 +12,7 @@ interface Props {
   setShowPath: (v: boolean) => void;
   onStreamMode: () => void;
   liveMode: LiveMode;
-  mappings: GiftMapping[];
   onAdmin: () => void;
-}
-
-/** Imagem real do presente configurado para esta ação/quantidade, se houver. */
-function giftImage(mappings: GiftMapping[], action: GiftMapping['action'], quantity: number) {
-  return mappings.find((m) => m.active && m.giftId && m.imageUrl && m.action === action && m.quantity === quantity)?.imageUrl;
-}
-
-function Icon({ src, fallback }: { src?: string; fallback: string }) {
-  return src ? <img src={src} alt="" referrerPolicy="no-referrer" className="inline h-7 w-7 object-contain align-middle" /> : <>{fallback}</>;
 }
 
 const APPLE_BTNS = [3, 30, 90, 300];
@@ -34,12 +24,12 @@ export function ControlPanel(p: Props) {
       <div className="grid grid-cols-8 gap-3">
         {APPLE_BTNS.map((n) => (
           <Btn key={n} tone="apple" onClick={() => p.dispatch({ type: 'ADD_APPLES', count: n, source: 'teste' })}>
-            +{n} <Icon src={giftImage(p.mappings, 'APPLE', n)} fallback="🍎" />
+            +{n} 🍎
           </Btn>
         ))}
         {BOMB_BTNS.map((n) => (
           <Btn key={n} tone="bomb" onClick={() => p.dispatch({ type: 'ADD_BOMBS', count: n, source: 'teste' })}>
-            +{n} <Icon src={giftImage(p.mappings, 'BOMB', n)} fallback="💣" />
+            +{n} 💣
           </Btn>
         ))}
         <Btn tone="gold" onClick={() => p.dispatch({ type: 'SPAWN_SPECIAL', kind: 'GOLDEN_APPLE' })}>
@@ -58,7 +48,7 @@ export function ControlPanel(p: Props) {
             <Btn active={p.liveOn} onClick={p.toggleLive}>
               {p.liveOn ? '● Simulação ON' : '○ Simulação'}
             </Btn>
-            <Btn onClick={p.simulateOne}>🎁 Evento</Btn>
+            <Btn onClick={p.simulateOne}>🎲 Evento</Btn>
           </>
         ) : (
           <>

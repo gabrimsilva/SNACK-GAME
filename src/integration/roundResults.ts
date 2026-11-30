@@ -18,8 +18,8 @@ export interface RoundSummary {
 export interface RoundResults extends RoundSummary {
   title: string;
   victory: boolean;
-  topSupporter: SupporterEntry | null;
-  topSupporters: SupporterEntry[];
+  /** Quem mais participou com comandos gratuitos do chat. */
+  topParticipants: SupporterEntry[];
   topLikes: SupporterEntry[];
   /** Origem dos rankings exibidos (REAL na LIVE; SIMULATED em testes). */
   origin: LiveOrigin;
@@ -31,8 +31,7 @@ export function buildRoundResults(summary: RoundSummary, tracker: SupporterTrack
     ...summary,
     title: victory ? 'ROUND COMPLETE' : 'ROUND OVER',
     victory,
-    topSupporter: tracker.topSupporter(),
-    topSupporters: tracker.topSupporters(limit),
+    topParticipants: tracker.topParticipants(limit),
     topLikes: tracker.topLikes(limit),
     origin: tracker.activeOrigin,
   };

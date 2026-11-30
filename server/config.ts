@@ -16,7 +16,8 @@ export interface ServerConfig {
   tikfinityUrl: string;
   /** Chave opcional do serviço de assinatura usado pelo conector (se exigido). */
   signApiKey?: string;
-  mappingFile: string;
+  /** JSON local das configurações de interação do chat. */
+  interactionsFile: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -39,6 +40,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     provider: env.LIVE_PROVIDER === 'connector' ? 'connector' : env.LIVE_PROVIDER === 'tikfinity' ? 'tikfinity' : 'none',
     tikfinityUrl: env.TIKFINITY_URL?.trim() || 'ws://localhost:21213/',
     signApiKey: env.TIKTOK_SIGN_API_KEY?.trim() || undefined,
-    mappingFile: resolve(env.GIFT_MAPPING_FILE ?? 'server/data/gift-mapping.local.json'),
+    interactionsFile: resolve(env.INTERACTIONS_FILE ?? 'server/data/interactions.local.json'),
   };
 }

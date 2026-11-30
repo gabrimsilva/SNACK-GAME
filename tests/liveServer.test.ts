@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { createSnakeServer } from '../server/createServer';
 import { MockProvider } from '../server/providers/MockProvider';
-import type { ServerMessage } from '../src/integration/liveProtocol';
+import { DEFAULT_INTERACTIONS, type ServerMessage } from '../src/integration/liveProtocol';
 
 const TOKEN = 'token-de-teste-123456';
 let server: ReturnType<typeof createSnakeServer> | null = null;
 
 async function start(provider = new MockProvider()) {
-  server = createSnakeServer({ provider, adminToken: TOKEN, allowedOrigins: ['http://localhost:5173'], mappingFile: null });
+  server = createSnakeServer({ provider, adminToken: TOKEN, allowedOrigins: ['http://localhost:5173'], interactionsFile: null });
   const port = await server.listen();
   const api = (method: string, path: string, body?: unknown, token = TOKEN, origin?: string) =>
     fetch(`http://127.0.0.1:${port}${path}`, {
@@ -53,7 +53,7 @@ describe('servidor local', () => {
     const { api, port, provider } = await start();
     const c = client(port);
     await c.opened;
-    await until(() => c.msgs.some((m) => m.kind === 'mappings'));
+    await until(() => c.msgs.some((m) => m.kind === 'settings'));
     const st = await (await api('POST', '/api/connect', { username: 'maria' })).json();
     expect(st.state).toBe('CONNECTED');
     provider.emit({
@@ -75,25 +75,22 @@ describe('servidor local', () => {
     c.ws.close();
   });
 
-  it('catálogo real atualiza mapeamentos (sugestão por nome fica inativa); edição validada', async () => {
-    const provider = new MockProvider();
-    provider.catalog = [
-      { giftId: '5655', name: 'Rose', unitValue: 1, imageUrl: 'https://cdn.example/rose.png' },
-      { giftId: '6064', name: 'Donut', unitValue: 30 },
-    ];
-    const { api } = await start(provider);
-    expect((await api('POST', '/api/gifts/refresh')).status).toBe(400); // precisa estar conectado
-    await api('POST', '/api/connect', { username: 'maria' });
-    const r = await (await api('POST', '/api/gifts/refresh')).json();
-    expect(r.linked).toBe(2);
-    const rosa = r.mappings.find((m: { reference: string }) => m.reference === 'Rosa');
-    expect(rosa).toMatchObject({ giftId: '5655', autoLinked: true, active: false });
-    // id inventado (fora do catálogo) é recusado
-    const bad = r.mappings.map((m: { reference: string }) => (m.reference === 'Rosa' ? { ...m, giftId: '1234' } : m));
-    expect((await api('PUT', '/api/gifts/mappings', { mappings: bad })).status).toBe(400);
-    const ok = r.mappings.map((m: { reference: string }) => (m.reference === 'Rosa' ? { ...m, active: true } : m));
-    const saved = await (await api('PUT', '/api/gifts/mappings', { mappings: ok })).json();
-    expect(saved.mappings.find((m: { reference: string }) => m.reference === 'Rosa').active).toBe(true);
+  it('configurações das interações: leitura, edição validada e envio ao jogo; rotas de presentes não existem', async () => {
+    const { api, port } = await start();
+    const c = client(port);
+    await c.opened;
+    await until(() => c.msgs.some((m) => m.kind === 'settings'));
+    expect(c.msgs.find((m) => m.kind === 'settings')).toMatchObject({ settings: DEFAULT_INTERACTIONS });
+    expect((await api('GET', '/api/interactions', undefined, 'errado')).status).toBe(401);
+    expect(await (await api('GET', '/api/interactions')).json()).toEqual({ settings: DEFAULT_INTERACTIONS });
+    expect((await api('PUT', '/api/interactions', { settings: { ...DEFAULT_INTERACTIONS, applesPerCommand: 999 } })).status).toBe(400);
+    const next = { ...DEFAULT_INTERACTIONS, applesPerCommand: 5, userCooldownMs: 60_000 };
+    expect(await (await api('PUT', '/api/interactions', { settings: next })).json()).toEqual({ settings: next });
+    await until(() => c.msgs.some((m) => m.kind === 'settings' && m.settings.applesPerCommand === 5));
+    for (const path of ['/api/gifts', '/api/gifts/refresh', '/api/gifts/mappings']) {
+      expect((await api(path === '/api/gifts' ? 'GET' : 'POST', path)).status).toBe(404);
+    }
+    c.ws.close();
   });
 
   it('WebSocket é somente leitura e responde ao ping de saúde', async () => {

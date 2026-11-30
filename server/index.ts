@@ -55,7 +55,7 @@ const server = createSnakeServer({
   host: cfg.host,
   port: cfg.port,
   allowedOrigins: cfg.allowedOrigins,
-  mappingFile: cfg.mappingFile,
+  interactionsFile: cfg.interactionsFile,
 });
 
 const port = await server.listen();

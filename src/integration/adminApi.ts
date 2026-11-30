@@ -1,4 +1,4 @@
-import type { ConnectionStatus, GiftCatalogEntry, GiftMapping, ProviderId, ProviderOption } from './liveProtocol';
+import type { ConnectionStatus, InteractionSettings, ProviderId, ProviderOption } from './liveProtocol';
 
 /**
  * Cliente das rotas administrativas do backend. O token fica só na sessão do
@@ -42,8 +42,7 @@ export const adminApi = {
   setProvider: (provider: ProviderId, url?: string) =>
     call<ConnectionStatus>('POST', '/api/provider', url === undefined ? { provider } : { provider, url }),
   test: (username?: string) => call<{ ok: boolean; message: string }>('POST', '/api/test', { username }),
-  gifts: () => call<{ catalog: GiftCatalogEntry[]; mappings: GiftMapping[] }>('GET', '/api/gifts'),
-  refreshGifts: () =>
-    call<{ catalog: GiftCatalogEntry[]; mappings: GiftMapping[]; linked: number }>('POST', '/api/gifts/refresh'),
-  saveMappings: (mappings: GiftMapping[]) => call<{ mappings: GiftMapping[] }>('PUT', '/api/gifts/mappings', { mappings }),
+  interactions: () => call<{ settings: InteractionSettings }>('GET', '/api/interactions'),
+  saveInteractions: (settings: InteractionSettings) =>
+    call<{ settings: InteractionSettings }>('PUT', '/api/interactions', { settings }),
 };

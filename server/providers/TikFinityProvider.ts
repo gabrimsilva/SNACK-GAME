@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import WebSocket from 'ws';
-import type { GiftCatalogEntry, LiveUser, NormalizedLiveEvent } from '../../src/integration/liveProtocol';
+import type { LiveUser, NormalizedLiveEvent } from '../../src/integration/liveProtocol';
 import { sanitizeText, sanitizeUrl } from '../../src/integration/liveProtocol';
 import type { LiveProvider, ProviderAvailability, ProviderHandlers } from './LiveProvider';
 
@@ -53,8 +53,6 @@ export class TikFinityProvider implements LiveProvider {
   readonly opts: TikFinityOptions;
   private ws: WebSocket | null = null;
   private handlers: ProviderHandlers | null = null;
-  /** Presentes realmente observados (o TikFinity não expõe um catálogo). */
-  private observed = new Map<string, GiftCatalogEntry>();
   private seq = 0;
   readonly counters = { messages: 0, invalid: 0, unverified: 0 };
 
@@ -145,10 +143,6 @@ export class TikFinityProvider implements LiveProvider {
     }
   }
 
-  async fetchGifts(): Promise<GiftCatalogEntry[]> {
-    return [...this.observed.values()];
-  }
-
   // ------------------------------------------------------------ recepção
 
   /** Processa uma mensagem bruta do TikFinity (exposto para testes). */
@@ -181,14 +175,6 @@ export class TikFinityProvider implements LiveProvider {
       return null;
     }
     if (ev.unverified) this.counters.unverified++;
-    if (ev.type === 'gift' && !ev.unverified && ev.giftId) {
-      this.observed.set(ev.giftId, {
-        giftId: ev.giftId,
-        name: ev.giftName,
-        imageUrl: ev.giftImageUrl,
-        unitValue: ev.unitValue,
-      });
-    }
     this.handlers?.onEvent(ev);
     return ev;
   }
