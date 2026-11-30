@@ -1,6 +1,6 @@
 # Integração TikTok LIVE (Fase 2 e 2b — TikFinity)
 
-> **Interações gratuitas (diretrizes do TikTok).** Na primeira transmissão real, o TikTok suspendeu os presentes e restringiu a LIVE nas recomendações por 10 minutos por *solicitação artificial de presentes*. Desde então **presentes não alteram o jogo**: só os comandos gratuitos do chat (`!maçã`, `!bomba`) geram itens, com as mesmas regras para todos. Veja [Interações](#interações-regras-atuais).
+> **Interações gratuitas (diretrizes do TikTok).** Na primeira transmissão real, o TikTok suspendeu os presentes e restringiu a LIVE nas recomendações por 10 minutos por *solicitação artificial de presentes*. Desde então os presentes **não alteram o jogo por padrão**: os comandos gratuitos do chat (`!maçã`, `!bomba`) geram itens, com as mesmas regras para todos. Existe uma chave opcional, **desligada por padrão**, para presentes voltarem a gerar itens — ligue por sua conta e risco. Veja [Interações](#interações-regras-atuais) e [Presentes (opcional)](#presentes-opcional).
 
 ## Situação do acesso à plataforma
 
@@ -137,7 +137,7 @@ O jogo é entretenimento autônomo: a cobra joga sozinha e a partida nunca depen
 | Comentário `!maçã` (aceita `!maça`, `!maca`, maiúsculas; pode ter texto depois) | +3 maçãs |
 | Comentário `!bomba` | +3 bombas |
 | Outro comentário | só registrado no histórico |
-| Presente | **nenhuma alteração**: só registrado no histórico ("sem efeito no jogo") |
+| Presente | com a chave desligada (padrão): só registrado no histórico ("sem efeito no jogo"); ligada: veja [Presentes (opcional)](#presentes-opcional) |
 | Novo seguidor | agradecimento discreto no rodapé ("obrigado por seguir! 💛"), sem recompensa |
 | Curtidas | apenas contadas (ranking "Curtidas"), sem metas |
 | Compartilhamento / assinatura | só registrados |
@@ -148,13 +148,33 @@ Regras dos comandos (`src/integration/ChatCommandProcessor.ts`):
 - **Limite de comandos simultâneos:** no máximo 5 comandos (somando todos) a cada 10 s; o excedente é ignorado.
 - **Duplicados:** o mesmo `eventId` nunca é processado duas vezes (no servidor e no jogo).
 - **Mensagens antigas:** anteriores ao início da conexão (com 5 s de tolerância) são ignoradas.
-- Tudo configurável na aba **Interações** (ativar/desativar, quantidades, intervalo, limite e janela), salvo em `INTERACTIONS_FILE`. Não existe configuração que ligue presentes a recompensas.
+- Tudo configurável na aba **Interações** (ativar/desativar, quantidades, intervalo, limite e janela), salvo em `INTERACTIONS_FILE`.
 
 Na tela:
 
 - **Cabeçalho:** só o título. A legenda e a linha de instruções foram retiradas da tela a pedido; divulgue os comandos gratuitos (`!maçã`, `!bomba`) fora do jogo, por exemplo num comentário fixado da LIVE.
 - **Rodapé:** destaque de quem usou um comando, agradecimentos a novos seguidores e os últimos comandos.
 - **Resultados da rodada:** rankings "Participação no chat" (comandos aceitos) e "Curtidas". Não há ranking de presentes, "maior apoiador" ou valores.
+
+### Presentes (opcional)
+
+Chave **⚙ Config. → Interações → "Presentes geram itens"** (salva no servidor; **desligada por padrão**). Ligada:
+
+| Presente | Efeito por unidade |
+|---|---|
+| Rosa | +3 🍎 |
+| Rosa Vermelha | +30 🍎 |
+| Dinossauro | +30 💣 |
+| Rosquinha | +90 🍎 |
+| Capivara | +90 💣 |
+| Coração de Diamante | +300 🍎 |
+
+- **Onde ajustar:** `src/integration/giftRewards.ts` (`GIFT_REWARDS`: nomes aceitos, ids, ação, quantidade, ícone provisório e ordem na tela; `GIFT_PACING`: fila).
+- **Reconhecimento:** pelo nome, sem acento e sem maiúsculas (ex.: `Rose`/`Rosa`, `Doughnut`/`Rosquinha`). Nenhum id foi inventado. Se um presente não for reconhecido, a aba **Eventos** mostra `presente não configurado: "<nome>" (id <id>)`; copie o nome ou o id para `giftRewards.ts`.
+- **Combos:** 10 rosas = 30 maçãs; só a diferença do acumulado vira itens, e duplicados e fins de combo repetidos não duplicam.
+- **Fila de inserção:** os itens entram aos poucos (3 a cada 250 ms) e só com a partida em andamento. Também esperam enquanto houver 60 maçãs ou 12 bombas no tabuleiro, para 300 maçãs ou 90 bombas não travarem o jogo. O contador `⏳ fila` mostra o que falta. Desligar a chave esvazia a fila.
+- **Na tela:** a linha dos 6 presentes acima do tabuleiro (ícone oficial recebido pelo TikFinity, guardado no navegador; emoji até lá) e o destaque "enviou N× presente".
+- Os comandos do chat continuam iguais e independentes da chave.
 
 ### Testar com o TikFinity numa transmissão real
 

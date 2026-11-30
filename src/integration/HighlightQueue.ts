@@ -1,6 +1,6 @@
 import type { LiveOrigin } from './liveProtocol';
 
-/** Destaque visual de um espectador que usou um comando gratuito do chat. */
+/** Destaque visual de um espectador (comando do chat ou presente, se ligado). */
 export interface Highlight {
   id: number;
   origin: LiveOrigin;
@@ -10,6 +10,11 @@ export interface Highlight {
   action: 'APPLE' | 'BOMB';
   /** Itens gerados no jogo (somados se o mesmo destaque ainda estiver na fila). */
   items: number;
+  /** Presente (quando o destaque vem de um presente). */
+  giftName?: string;
+  giftImageUrl?: string;
+  /** Unidades do presente (somadas em combos). */
+  units?: number;
 }
 
 /**
@@ -28,15 +33,21 @@ export class HighlightQueue {
   ) {}
 
   push(h: Omit<Highlight, 'id'>, now: number): void {
-    const same = (x: Highlight) => x.userId === h.userId && x.action === h.action && x.origin === h.origin;
+    const same = (x: Highlight) =>
+      x.userId === h.userId && x.action === h.action && x.origin === h.origin && x.giftName === h.giftName;
+    const addUnits = (x: Highlight) => {
+      if (h.units !== undefined) x.units = (x.units ?? 0) + h.units;
+    };
     if (this.shown && now < this.shown.until && same(this.shown.item)) {
       this.shown.item.items += h.items;
+      addUnits(this.shown.item);
       this.shown.until = Math.max(this.shown.until, now + this.durationMs * 0.6);
       return;
     }
     const queued = this.queue.find(same);
     if (queued) {
       queued.items += h.items;
+      addUnits(queued);
       return;
     }
     this.queue.push({ ...h, id: ++this.seq });

@@ -1,5 +1,6 @@
 import type { GameCommand } from '../engine/types';
 import { ChatCommandProcessor, type ChatCommandOptions, type CommandAction, type IgnoreReason } from './ChatCommandProcessor';
+import { GiftRewardProcessor, RewardQueue, type BoardLoad } from './GiftRewardProcessor';
 import type { HighlightQueue } from './HighlightQueue';
 import { toNormalized, type LiveEvent } from './liveEvents';
 import {
@@ -30,6 +31,11 @@ export interface LiveControllerDeps {
   onCommand?: (info: { origin: LiveOrigin; user: LiveUser; action: CommandAction; items: number }) => void;
   /** Novo seguidor: agradecimento discreto, sem recompensa. */
   onFollow?: (info: { origin: LiveOrigin; user: LiveUser }) => void;
+  /** Presente aceito (só com "presentes geram itens" ligado). */
+  onGift?: (info: { origin: LiveOrigin; user: LiveUser; giftName: string; units: number; action: 'APPLE' | 'BOMB'; items: number }) => void;
+  /** Imagens oficiais já vistas dos presentes configurados (chave → URL https). */
+  initialGiftImages?: Record<string, string>;
+  onGiftImage?: (key: string, url: string) => void;
 }
 
 const IGNORE_LABEL: Record<IgnoreReason, string> = {
@@ -48,7 +54,8 @@ const IGNORE_LABEL: Record<IgnoreReason, string> = {
  *
  * Regras de interação (iguais para todos; o jogo nunca depende delas):
  * - comentário !maçã / !bomba → itens, com intervalo por espectador e limite global;
- * - presente → apenas registrado no histórico (nenhum efeito no jogo);
+ * - presente → só registrado; com a chave "presentes geram itens" LIGADA,
+ *   vira itens conforme giftRewards.ts, entrando aos poucos pela fila;
  * - seguidor → agradecimento discreto, sem recompensa;
  * - curtidas → apenas contabilizadas; compartilhamento → apenas registrado.
  * Falhas de conexão nunca afetam o motor.
@@ -65,6 +72,11 @@ export class LiveController {
   socketState: SocketState = 'idle';
   readonly history: HistoryEntry[] = [];
   readonly commands: ChatCommandProcessor;
+  readonly gifts: GiftRewardProcessor;
+  /** Fila de inserção dos itens de presentes (ver GIFT_PACING). */
+  readonly rewardQueue: RewardQueue;
+  /** Imagem oficial de cada presente configurado (chave → URL), quando já vista. */
+  readonly giftImages: Record<string, string>;
   private source: WebSocketLiveSource | null = null;
   private listeners = new Set<() => void>();
   private seq = 0;
@@ -75,6 +87,20 @@ export class LiveController {
   constructor(private readonly deps: LiveControllerDeps) {
     this.now = deps.now ?? (() => Date.now());
     this.commands = new ChatCommandProcessor(DEFAULT_INTERACTIONS, deps.commands);
+    this.gifts = new GiftRewardProcessor();
+    this.rewardQueue = new RewardQueue();
+    this.giftImages = { ...(deps.initialGiftImages ?? {}) };
+  }
+
+  /**
+   * Avança a fila de inserção (chamado pelo loop do jogo). Só libera itens
+   * com a partida em andamento.
+   */
+  tickRewards(now: number, board: BoardLoad & { playing: boolean }): number {
+    if (!board.playing) return 0;
+    return this.rewardQueue.tick(now, board, (kind, count, source) =>
+      this.deps.dispatch(kind === 'apple' ? { type: 'ADD_APPLES', count, source } : { type: 'ADD_BOMBS', count, source }),
+    );
   }
 
   get settings(): InteractionSettings {
@@ -105,7 +131,12 @@ export class LiveController {
 
   /** Configurações das interações (painel / servidor). */
   setSettings(s: InteractionSettings) {
+    const wasOn = this.commands.settings.giftRewardsEnabled;
     this.commands.setSettings(s);
+    if (wasOn && !s.giftRewardsEnabled) this.rewardQueue.clear(); // desligou: nada pendente entra
+    if (wasOn !== s.giftRewardsEnabled) {
+      this.log('SYSTEM', 'presentes', s.giftRewardsEnabled ? 'Presentes geram itens: LIGADO.' : 'Presentes geram itens: DESLIGADO.', 'info');
+    }
     this.changed();
   }
 
@@ -150,6 +181,7 @@ export class LiveController {
           if (this.sessionKey.split('|')[0] !== (m.status.roomId ?? '')) this.deps.tracker.resetSession('REAL');
           this.sessionKey = key;
           this.commands.startSession(m.status.connectedAt ?? this.now());
+          this.gifts.startSession(m.status.connectedAt ?? this.now());
         }
         this.changed();
         return;
@@ -229,8 +261,7 @@ export class LiveController {
         return;
       }
       case 'gift':
-        // Presentes não alteram o jogo nem rankings: apenas registro.
-        this.log(origin, 'presente', `${describeNormalized(ev)} — sem efeito no jogo`, 'info');
+        this.processGift(ev);
         return;
       case 'like':
         this.deps.tracker.recordLike(origin, ev.user, ev.count);
@@ -247,6 +278,49 @@ export class LiveController {
       default:
         this.log(origin, ev.type, describeNormalized(ev), 'ok');
     }
+  }
+
+  private processGift(ev: Extract<NormalizedLiveEvent, { type: 'gift' }>) {
+    const origin = ev.origin;
+    if (!this.settings.giftRewardsEnabled) {
+      this.log(origin, 'presente', `${describeNormalized(ev)} — sem efeito no jogo (presentes desligados)`, 'info');
+      return;
+    }
+    const d = this.gifts.process(ev, this.now());
+    if (d.result !== 'applied') {
+      const why =
+        d.reason === 'unknown'
+          ? `presente não configurado: "${ev.giftName}" (id ${ev.giftId}) — inclua em giftRewards.ts`
+          : d.reason === 'historical'
+            ? 'anterior à conexão'
+            : 'duplicado';
+      this.log(origin, 'presente', `${describeNormalized(ev)} — ignorado: ${why}`, d.reason === 'unknown' ? 'ignored' : 'duplicate');
+      return;
+    }
+    const { reward, units, items } = d;
+    if (ev.giftImageUrl && this.giftImages[reward.key] !== ev.giftImageUrl) {
+      this.giftImages[reward.key] = ev.giftImageUrl;
+      this.deps.onGiftImage?.(reward.key, ev.giftImageUrl);
+    }
+    const queued = this.rewardQueue.push(reward.action === 'APPLE' ? 'apple' : 'bomb', items, `gift:${origin}:${ev.user.userId}`);
+    this.deps.highlights.push(
+      {
+        origin,
+        userId: ev.user.userId,
+        displayName: ev.user.displayName,
+        avatarUrl: ev.user.avatarUrl,
+        action: reward.action,
+        items,
+        giftName: reward.label,
+        giftImageUrl: this.giftImages[reward.key],
+        units,
+      },
+      this.now(),
+    );
+    this.deps.onGift?.({ origin, user: ev.user, giftName: reward.label, units, action: reward.action, items });
+    const what = reward.action === 'APPLE' ? 'maçãs' : 'bombas';
+    const cut = queued < items ? ` (fila cheia: ${items - queued} descartados)` : '';
+    this.log(origin, 'presente', `${ev.user.displayName} enviou ${reward.label} x${units} — +${items} ${what} na fila${cut}`, 'applied');
   }
 
   /** Evento da fonte SIMULADA: mesmas regras dos eventos reais, sempre SIMULATED. */

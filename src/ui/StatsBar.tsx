@@ -20,8 +20,11 @@ function Card({ label, value, sub, accent }: { label: string; value: string; sub
   );
 }
 
-export function StatsBar({ hud }: { hud: HudSnapshot }) {
+/** `pending`: itens de presentes ainda na fila de inserção (entram aos poucos). */
+export function StatsBar({ hud, pending }: { hud: HudSnapshot; pending?: { apples: number; bombs: number } }) {
   const fill = Math.round((hud.length / hud.boardSize) * 100);
+  const qa = hud.queuedApples + (pending?.apples ?? 0);
+  const qb = hud.queuedBombs + (pending?.bombs ?? 0);
   return (
     <div className="flex flex-col gap-2">
       {/* Uma linha: ocupação do tabuleiro + os quatro indicadores. */}
@@ -46,9 +49,9 @@ export function StatsBar({ hud }: { hud: HudSnapshot }) {
             💬 🍎{hud.giftApples} 💣{hud.giftBombs}
           </Chip>
         )}
-        {hud.queuedApples + hud.queuedBombs > 0 && (
+        {qa + qb > 0 && (
           <Chip>
-            ⏳ fila 💬 🍎{hud.queuedApples} 💣{hud.queuedBombs}
+            ⏳ fila 🍎{qa} 💣{qb}
           </Chip>
         )}
       </div>

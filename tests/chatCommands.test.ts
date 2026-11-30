@@ -106,7 +106,8 @@ describe('validação das configurações', () => {
     expect(validateInteractionSettings(null)).toBeNull();
   });
 
-  it('não existe nenhuma configuração ligada a presentes', () => {
-    expect(Object.keys(DEFAULT_INTERACTIONS).some((k) => /gift|presente|coin|diamond|valor/i.test(k))).toBe(false);
+  it('presentes → itens é opcional e começa DESLIGADO; nada usa valor monetário', () => {
+    expect(DEFAULT_INTERACTIONS.giftRewardsEnabled).toBe(false);
+    expect(Object.keys(DEFAULT_INTERACTIONS).some((k) => /coin|diamond|valor/i.test(k))).toBe(false);
   });
 });

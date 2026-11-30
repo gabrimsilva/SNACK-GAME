@@ -124,9 +124,8 @@ export interface ConnectionStatus {
 }
 
 /**
- * Interações GRATUITAS do chat (iguais para todos os espectadores).
- * Presentes pagos não geram nenhum efeito no jogo — não há configuração que
- * os vincule a recompensas.
+ * Interações do chat (gratuitas, iguais para todos) e a chave opcional
+ * "presentes geram itens" (DESLIGADA por padrão; regras em giftRewards.ts).
  */
 export interface InteractionSettings {
   /** Comandos do chat (!maçã / !bomba) ativos. */
@@ -141,6 +140,12 @@ export interface InteractionSettings {
   maxCommandsPerWindow: number;
   /** Duração da janela do limite acima (ms). */
   windowMs: number;
+  /**
+   * Presentes geram itens (tabela em src/integration/giftRewards.ts) e a linha
+   * de presentes aparece na tela. Padrão: DESLIGADO — o TikTok já restringiu a
+   * LIVE por "solicitação artificial de presentes".
+   */
+  giftRewardsEnabled: boolean;
 }
 
 /** Valores iniciais (fonte única: jogo e servidor). */
@@ -151,6 +156,7 @@ export const DEFAULT_INTERACTIONS: InteractionSettings = {
   userCooldownMs: 30_000,
   maxCommandsPerWindow: 5,
   windowMs: 10_000,
+  giftRewardsEnabled: false,
 };
 
 /** Limites aceitos pelo painel (validação de tudo que chega de fora). */
@@ -167,7 +173,9 @@ export function validateInteractionSettings(raw: unknown): InteractionSettings |
   if (!raw || typeof raw !== 'object') return null;
   const o = raw as Record<string, unknown>;
   if (typeof o.commandsEnabled !== 'boolean') return null;
-  const out: Record<string, unknown> = { commandsEnabled: o.commandsEnabled };
+  // Opcional (configurações salvas antes desta opção existir): padrão desligado.
+  if (o.giftRewardsEnabled !== undefined && typeof o.giftRewardsEnabled !== 'boolean') return null;
+  const out: Record<string, unknown> = { commandsEnabled: o.commandsEnabled, giftRewardsEnabled: o.giftRewardsEnabled === true };
   for (const [k, [min, max]] of Object.entries(INTERACTION_LIMITS)) {
     const v = num(o[k], min, max);
     if (v === null) return null;

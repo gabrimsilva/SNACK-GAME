@@ -4,6 +4,7 @@ import { ControlPanel } from './ControlPanel';
 import { ViewerHighlight } from './ViewerHighlight';
 import { EventFeed } from './EventFeed';
 import { FlowOverlay } from './FlowOverlay';
+import { GiftRow } from './GiftRow';
 import { Stage, useStageMetrics } from './Stage';
 import { openStreamWindow, streamParams } from './streamWindow';
 import { StatsBar } from './StatsBar';
@@ -11,7 +12,7 @@ import { useGameEngine } from './useGameEngine';
 
 /** Tabuleiro (pixels do palco 1080x1920): normal e modo transmissão (largura total). */
 const BOARD_CSS = 960;
-const STREAM_BOARD_CSS = 1032;
+const STREAM_BOARD_CSS = 960;
 /** Limites da resolução interna do canvas (pixels físicos). */
 const CANVAS_MIN_PX = 256;
 const CANVAS_MAX_PX = 4096;
@@ -138,7 +139,14 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
           </div>
         </header>
 
-        <StatsBar hud={hud} />
+        <StatsBar hud={hud} pending={live.rewardQueue.counts} />
+
+        {/* Presentes configurados (src/integration/giftRewards.ts) — só com a chave ligada. */}
+        {live.settings.giftRewardsEnabled && (
+          <div className="mt-3 flex justify-center">
+            <GiftRow images={live.giftImages} width={boardCss} />
+          </div>
+        )}
 
         {/* Tabuleiro */}
         <div className="relative mt-5 self-center" style={{ width: boardCss, height: boardCss }}>
@@ -166,7 +174,13 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
           <ViewerHighlight item={shownHighlight} />
           <EventFeed items={shownFeed} rows={streamMode ? 2 : 1} placeholder={!streamMode} />
           {/* Área exclusiva do avatar/facecam (fonte independente no OBS). Fica vazia aqui. */}
-          {streamMode && <div data-reserved="avatar" className="mt-1 min-h-0 flex-1" />}
+          {streamMode && (
+            <div
+              data-reserved="avatar"
+              className="mt-1 min-h-0 flex-1 self-center rounded-2xl border border-amber-300/15 bg-black/20"
+              style={{ width: boardCss }}
+            />
+          )}
           {!streamMode && (
             <ControlPanel
               liveMode={liveMode}

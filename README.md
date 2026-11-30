@@ -118,8 +118,8 @@ Na primeira transmissão real o TikTok suspendeu os presentes da LIVE por *solic
 
 - cabeçalho só com o título (sem legenda nem instruções; os comandos são divulgados fora do jogo);
 - `!maçã` → +3 🍎 e `!bomba` → +3 💣, com 1 comando a cada 30 s por espectador e no máximo 5 comandos a cada 10 s no total;
-- **presentes não alteram o jogo** (só ficam no histórico); seguidores recebem um agradecimento sem recompensa; curtidas só são contadas; compartilhamentos só são registrados;
-- não há ranking de presentes nem configuração que ligue presentes a recompensas;
+- presentes **não alteram o jogo por padrão**; uma chave opcional (desligada) faz Rosa, Rosa Vermelha, Dinossauro, Rosquinha, Capivara e Coração de Diamante gerarem itens por uma fila de inserção (ajustes em `src/integration/giftRewards.ts`);
+- seguidores recebem um agradecimento sem recompensa; curtidas só são contadas; compartilhamentos só são registrados; não há ranking por valor de presentes;
 - o jogo segue igual sem espectadores, sem comentários e sem o TikFinity.
 
 Detalhes, configurações e o roteiro de teste numa LIVE real: [docs/TIKTOK_LIVE.md](docs/TIKTOK_LIVE.md#interações-regras-atuais).
