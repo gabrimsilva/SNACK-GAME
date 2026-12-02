@@ -93,6 +93,22 @@ describe('servidor local', () => {
     c.ws.close();
   });
 
+  it('itens manuais: exigem token, são validados e chegam a todas as telas', async () => {
+    const { api, port } = await start();
+    const c1 = client(port);
+    const c2 = client(port);
+    await Promise.all([c1.opened, c2.opened]);
+    await until(() => server!.clientCount === 2);
+    expect((await api('POST', '/api/items', { item: 'apple', count: 30 }, 'errado')).status).toBe(401);
+    for (const bad of [{ item: 'apple', count: 0 }, { item: 'apple', count: 501 }, { item: 'apple', count: 2.5 }, { item: 'rosa', count: 3 }, {}]) {
+      expect((await api('POST', '/api/items', bad)).status).toBe(400);
+    }
+    expect(await (await api('POST', '/api/items', { item: 'bomb', count: 90 })).json()).toMatchObject({ ok: true, screens: 2 });
+    for (const c of [c1, c2]) await until(() => c.msgs.some((m) => m.kind === 'items' && m.items.item === 'bomb' && m.items.count === 90));
+    c1.ws.close();
+    c2.ws.close();
+  });
+
   it('WebSocket é somente leitura e responde ao ping de saúde', async () => {
     const { port } = await start();
     const c = client(port);

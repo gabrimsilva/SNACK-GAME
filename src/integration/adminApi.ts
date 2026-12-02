@@ -1,4 +1,4 @@
-import type { ConnectionStatus, InteractionSettings, ProviderId, ProviderOption } from './liveProtocol';
+import type { ConnectionStatus, InteractionSettings, ManualItems, ProviderId, ProviderOption } from './liveProtocol';
 
 /**
  * Cliente das rotas administrativas do backend. O token fica só na sessão do
@@ -45,4 +45,5 @@ export const adminApi = {
   interactions: () => call<{ settings: InteractionSettings }>('GET', '/api/interactions'),
   saveInteractions: (settings: InteractionSettings) =>
     call<{ settings: InteractionSettings }>('PUT', '/api/interactions', { settings }),
+  addItems: (items: ManualItems) => call<{ ok: boolean; screens: number }>('POST', '/api/items', items),
 };

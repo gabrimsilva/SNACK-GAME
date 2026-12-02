@@ -136,6 +136,15 @@ export class LiveController {
         }
         this.processEvent(m.event);
         return;
+      case 'items': {
+        // Inserção manual do operador (vale nos dois modos).
+        const { item, count } = m.items;
+        this.deps.dispatch(
+          item === 'apple' ? { type: 'ADD_APPLES', count, source: 'operador' } : { type: 'ADD_BOMBS', count, source: 'operador' },
+        );
+        this.log('SYSTEM', 'manual', `+${count} ${item === 'apple' ? 'maçãs' : 'bombas'} (inserção manual)`, 'applied');
+        return;
+      }
       case 'pong':
         return;
     }

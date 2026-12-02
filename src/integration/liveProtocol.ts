@@ -162,6 +162,28 @@ export const INTERACTION_LIMITS = {
   windowMs: [1_000, 120_000],
 } as const;
 
+/**
+ * Itens inseridos manualmente pelo operador (painel ⚙ Config. → Itens). O
+ * servidor repassa a todas as telas do jogo (inclusive a fonte do OBS).
+ */
+export interface ManualItems {
+  item: 'apple' | 'bomb';
+  count: number;
+}
+
+/** Limite por clique (AJUSTE AQUI se precisar de mais). */
+export const MANUAL_ITEMS_MAX = 500;
+
+/** Valida um pedido de itens manuais. null = inválido. */
+export function validateManualItems(raw: unknown): ManualItems | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  if (o.item !== 'apple' && o.item !== 'bomb') return null;
+  const n = o.count;
+  if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || n > MANUAL_ITEMS_MAX) return null;
+  return { item: o.item, count: n };
+}
+
 /** Valida configurações recebidas (painel/servidor). null = inválidas. */
 export function validateInteractionSettings(raw: unknown): InteractionSettings | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -192,7 +214,8 @@ export type ServerMessage =
   | { kind: 'event'; event: NormalizedLiveEvent }
   | { kind: 'settings'; settings: InteractionSettings }
   | { kind: 'log'; entry: Omit<HistoryEntry, 'id'> }
-  | { kind: 'pong'; at: number };
+  | { kind: 'pong'; at: number }
+  | { kind: 'items'; items: ManualItems };
 
 // ------------------------------------------------------------ validação
 

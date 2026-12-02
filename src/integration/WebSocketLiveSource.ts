@@ -1,4 +1,4 @@
-import { validateEvent, validateInteractionSettings, type ServerMessage } from './liveProtocol';
+import { validateEvent, validateInteractionSettings, validateManualItems, type ServerMessage } from './liveProtocol';
 
 /** Subconjunto do WebSocket do navegador (permite simular nos testes). */
 export interface SocketLike {
@@ -184,6 +184,12 @@ export class WebSocketLiveSource {
       case 'settings': {
         const settings = validateInteractionSettings(msg.settings);
         if (settings) this.handlers?.onMessage({ kind: 'settings', settings });
+        else this.counters.invalid++;
+        return;
+      }
+      case 'items': {
+        const items = validateManualItems(msg.items);
+        if (items) this.handlers?.onMessage({ kind: 'items', items });
         else this.counters.invalid++;
         return;
       }

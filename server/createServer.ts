@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { timingSafeEqual } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { WebSocketServer, type WebSocket } from 'ws';
-import type { ProviderId, ProviderOption, ServerMessage } from '../src/integration/liveProtocol';
+import { validateManualItems, type ProviderId, type ProviderOption, type ServerMessage } from '../src/integration/liveProtocol';
 import { InteractionSettingsStore } from './interactionSettingsStore';
 import type { LiveProvider } from './providers/LiveProvider';
 import { TikTokLiveService, type ServiceOptions } from './TikTokLiveService';
@@ -125,6 +125,13 @@ export function createSnakeServer(opts: SnakeServerOptions) {
           if (!saved) return send(res, 400, { error: 'configurações de interação inválidas' });
           broadcast({ kind: 'settings', settings: saved });
           return send(res, 200, { settings: saved });
+        }
+        case 'POST /api/items': {
+          // Itens manuais do operador → todas as telas do jogo.
+          const items = validateManualItems(b);
+          if (!items) return send(res, 400, { error: 'pedido de itens inválido' });
+          broadcast({ kind: 'items', items });
+          return send(res, 200, { ok: true, items, screens: clients.size });
         }
         default:
           return send(res, 404, { error: 'rota não encontrada' });

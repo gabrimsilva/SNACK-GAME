@@ -122,6 +122,15 @@ describe('sem recompensas por presentes, curtidas, seguidores ou compartilhament
 });
 
 describe('integração com o tabuleiro', () => {
+  it('itens manuais do operador entram no tabuleiro (nos dois modos) e ficam no histórico', () => {
+    const { live, engine } = setup();
+    live.handleServer({ kind: 'items', items: { item: 'apple', count: 30 } });
+    live.setMode('TIKTOK_LIVE');
+    live.handleServer({ kind: 'items', items: { item: 'bomb', count: 3 } });
+    expect(items(engine)).toEqual({ apples: 30, bombs: 3 });
+    expect(live.history[0]).toMatchObject({ origin: 'SYSTEM', kind: 'manual', status: 'applied' });
+  });
+
   it('o jogo continua normalmente quando o servidor não existe', () => {
     vi.useFakeTimers();
     const engine = createGame({ seed: 6, ...INSTANT });

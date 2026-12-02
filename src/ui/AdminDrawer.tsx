@@ -4,6 +4,7 @@ import { avatarDataUrl } from '../integration/avatar';
 import type { LiveController } from '../integration/LiveController';
 import {
   CONNECTION_LABEL,
+  MANUAL_ITEMS_MAX,
   STREAM_LABEL,
   type LiveMode,
   type ProviderId,
@@ -19,7 +20,7 @@ interface Props {
   onClose: () => void;
 }
 
-type Tab = 'tiktok' | 'events' | 'ranking';
+type Tab = 'tiktok' | 'items' | 'events' | 'ranking';
 
 /**
  * Painel administrativo (oculto no modo de transmissão). Nenhuma senha do
@@ -61,6 +62,7 @@ export function AdminDrawer({ live, tracker, mode, setMode, onClose }: Props) {
         <div className="flex gap-2">
           {([
             ['tiktok', 'TikTok LIVE'],
+            ['items', 'Itens'],
             ['events', 'Eventos'],
             ['ranking', 'Ranking da sessão'],
           ] as const).map(([id, label]) => (
@@ -76,6 +78,7 @@ export function AdminDrawer({ live, tracker, mode, setMode, onClose }: Props) {
 
         <div className="flex-1 overflow-y-auto pr-2">
           {tab === 'tiktok' && <TikTokPanel live={live} />}
+          {tab === 'items' && <ManualItemsPanel />}
           {tab === 'events' && <EventsPanel live={live} />}
           {tab === 'ranking' && <SessionRanking tracker={tracker} />}
         </div>
@@ -237,6 +240,67 @@ function TikTokPanel({ live }: { live: LiveController }) {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** Botões de inserção manual (AJUSTE AQUI as quantidades). */
+const MANUAL_APPLES = [3, 30, 90, 300];
+const MANUAL_BOMBS = [30, 90];
+
+/**
+ * Inserção manual de maçãs/bombas pelo operador. Vai pelo servidor local para
+ * todas as telas abertas do jogo (inclusive a fonte Navegador do OBS).
+ */
+function ManualItemsPanel() {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [custom, setCustom] = useState(10);
+  const add = async (item: 'apple' | 'bomb', count: number) => {
+    try {
+      const r = await adminApi.addItems({ item, count });
+      setMsg(`+${count} ${item === 'apple' ? '🍎' : '💣'} enviado para ${r.screens} tela(s) do jogo.`);
+    } catch (e) {
+      setMsg(`Não enviado: ${(e as Error).message}. Confira o token e se o servidor (npm run server) está rodando.`);
+    }
+  };
+  const btn = 'rounded-2xl px-4 py-3 text-[22px] font-bold transition active:scale-95';
+  return (
+    <div className="flex flex-col gap-4">
+      <h3 className="text-[28px] font-black">Inserir itens manualmente</h3>
+      <p className="text-[18px] text-white/50">
+        Os itens entram em todas as telas do jogo conectadas ao servidor (esta e a fonte do OBS). Nada aparece na tela da LIVE além dos
+        próprios itens no tabuleiro.
+      </p>
+      <div className="flex flex-wrap gap-3">
+        {MANUAL_APPLES.map((n) => (
+          <button key={`a${n}`} className={`${btn} border border-red-400/30 bg-red-500/15 text-red-200 hover:bg-red-500/30`} onClick={() => add('apple', n)}>
+            +{n} 🍎
+          </button>
+        ))}
+        {MANUAL_BOMBS.map((n) => (
+          <button key={`b${n}`} className={`${btn} border border-orange-400/30 bg-orange-500/15 text-orange-200 hover:bg-orange-500/30`} onClick={() => add('bomb', n)}>
+            +{n} 💣
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-3">
+        <span className="text-white/60">Outra quantidade</span>
+        <input
+          type="number"
+          min={1}
+          max={MANUAL_ITEMS_MAX}
+          value={custom}
+          onChange={(e) => setCustom(Math.max(1, Math.min(MANUAL_ITEMS_MAX, Math.round(Number(e.target.value) || 1))))}
+          className="w-28 rounded-lg bg-white/10 px-2 py-1"
+        />
+        <button className="rounded-xl bg-white/10 px-4 py-2 hover:bg-white/20" onClick={() => add('apple', custom)}>
+          🍎
+        </button>
+        <button className="rounded-xl bg-white/10 px-4 py-2 hover:bg-white/20" onClick={() => add('bomb', custom)}>
+          💣
+        </button>
+      </div>
+      {msg && <p className="text-[18px] text-white/70">{msg}</p>}
     </div>
   );
 }
