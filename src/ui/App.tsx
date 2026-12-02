@@ -3,6 +3,7 @@ import { AdminDrawer } from './AdminDrawer';
 import { ControlPanel } from './ControlPanel';
 import { EventFeed } from './EventFeed';
 import { FlowOverlay } from './FlowOverlay';
+import { GiftRow } from './GiftRow';
 import { Stage, useStageMetrics } from './Stage';
 import { openStreamWindow, streamParams } from './streamWindow';
 import { StatsBar } from './StatsBar';
@@ -136,6 +137,13 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
         </header>
 
         <StatsBar hud={hud} />
+
+        {/* Linha de presentes (só exibição) — `?presentes=1` na URL. Ajustes em GiftRow.tsx. */}
+        {streamParams().gifts && (
+          <div className="mt-3 flex justify-center">
+            <GiftRow width={boardCss} />
+          </div>
+        )}
 
         {/* Tabuleiro */}
         <div className="relative mt-5 self-center" style={{ width: boardCss, height: boardCss }}>

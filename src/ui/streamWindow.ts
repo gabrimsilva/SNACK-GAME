@@ -9,6 +9,8 @@ export interface StreamParams {
   fps: boolean;
   /** `?guias=1`: mostra a área do avatar e as zonas da interface do TikTok (enquadramento no OBS). */
   guides: boolean;
+  /** `?presentes=1`: mostra a linha de presentes acima do tabuleiro (só exibição). */
+  gifts: boolean;
 }
 
 export function streamParams(search = typeof window !== 'undefined' ? window.location.search : ''): StreamParams {
@@ -19,6 +21,7 @@ export function streamParams(search = typeof window !== 'undefined' ? window.loc
     mode: modo === 'tiktok' ? 'TIKTOK_LIVE' : modo === 'sim' ? 'SIMULATION' : null,
     fps: q.get('fps') === '1',
     guides: q.get('guias') === '1',
+    gifts: q.get('presentes') === '1',
   };
 }
 
