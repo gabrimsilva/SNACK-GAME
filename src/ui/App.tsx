@@ -4,7 +4,6 @@ import { ControlPanel } from './ControlPanel';
 import { ViewerHighlight } from './ViewerHighlight';
 import { EventFeed } from './EventFeed';
 import { FlowOverlay } from './FlowOverlay';
-import { GiftRow } from './GiftRow';
 import { Stage, useStageMetrics } from './Stage';
 import { openStreamWindow, streamParams } from './streamWindow';
 import { StatsBar } from './StatsBar';
@@ -139,14 +138,7 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
           </div>
         </header>
 
-        <StatsBar hud={hud} pending={live.rewardQueue.counts} />
-
-        {/* Presentes configurados (src/integration/giftRewards.ts) — só com a chave ligada. */}
-        {live.settings.giftRewardsEnabled && (
-          <div className="mt-3 flex justify-center">
-            <GiftRow images={live.giftImages} width={boardCss} />
-          </div>
-        )}
+        <StatsBar hud={hud} />
 
         {/* Tabuleiro */}
         <div className="relative mt-5 self-center" style={{ width: boardCss, height: boardCss }}>

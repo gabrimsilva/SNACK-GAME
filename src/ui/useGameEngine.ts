@@ -170,16 +170,6 @@ export function useGameEngine(canvasPixels: number, boardCss: number, showPath: 
           tone: action === 'APPLE' ? 'apple' : 'bomb',
           test: origin !== 'REAL',
         }),
-      onGift: ({ origin, user, giftName, units, action, items }) =>
-        pushFeed({
-          user: user.displayName,
-          text: `enviou ${giftName}${units > 1 ? ` x${units}` : ''}${origin === 'SIMULATED' ? ' (simulado)' : ''}`,
-          effect: `+${items} ${action === 'APPLE' ? '🍎' : '💣'}`,
-          tone: action === 'APPLE' ? 'apple' : 'bomb',
-          test: origin !== 'REAL',
-        }),
-      initialGiftImages: loadGiftImages(),
-      onGiftImage: saveGiftImage,
       onFollow: ({ origin, user }) =>
         pushFeed({
           user: user.displayName,
@@ -325,9 +315,6 @@ export function useGameEngine(canvasPixels: number, boardCss: number, showPath: 
       const dt = now - last;
       last = now;
       engine.update(dt);
-      // Fila de inserção dos presentes: poucos itens por vez, só com a partida rodando.
-      const st = engine.getState();
-      live.tickRewards(now, { apples: st.apples.size, bombs: st.bombs.size, playing: st.flow === 'PLAYING' && !st.paused });
       renderer.render(engine.getState(), engine.getAlpha(), now, {
         showPath: showPathRef.current,
         floating,
@@ -348,7 +335,7 @@ export function useGameEngine(canvasPixels: number, boardCss: number, showPath: 
       cancelAnimationFrame(raf);
       rendererRef.current = null;
     };
-  }, [engine, floating, effects, live]);
+  }, [engine, floating, effects]);
 
   // Resolução do canvas acompanha a tela (escala do palco × devicePixelRatio)
   // sem recriar o loop: só a matriz de pixels muda, o desenho é vetorial.
@@ -445,30 +432,6 @@ export function useGameEngine(canvasPixels: number, boardCss: number, showPath: 
     calmEffects,
     toggleCalmEffects,
   };
-}
-
-/** Imagens oficiais dos presentes já vistas (conveniência local do navegador/OBS). */
-const GIFT_IMAGES_KEY = 'snake-live:gift-images';
-
-function loadGiftImages(): Record<string, string> {
-  try {
-    const raw = JSON.parse(localStorage.getItem(GIFT_IMAGES_KEY) ?? '{}') as Record<string, unknown>;
-    const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(raw)) if (typeof v === 'string' && v.startsWith('https://')) out[k] = v;
-    return out;
-  } catch {
-    return {};
-  }
-}
-
-function saveGiftImage(key: string, url: string): void {
-  try {
-    const all = loadGiftImages();
-    all[key] = url;
-    localStorage.setItem(GIFT_IMAGES_KEY, JSON.stringify(all));
-  } catch {
-    /* sem armazenamento: a imagem vale só nesta sessão */
-  }
 }
 
 export function reasonLabel(r: EndReason | null): string {

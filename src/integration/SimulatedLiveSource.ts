@@ -3,8 +3,7 @@ import { avatarDataUrl } from './avatar';
 import type { LiveEvent, LiveEventSource } from './liveEvents';
 
 const USERS = ['ana.gamer', 'joao_live', 'mari🐍', 'pedrinho', 'luna', 'caio.dev', 'bia', 'rafa_ttk'];
-// Nomes como o TikFinity costuma enviar (ver giftRewards.ts); "Galaxy" não está configurado.
-const GIFTS = ['Rose', 'Rose', 'Rose', 'Red Rose', 'Dinosaur', 'Doughnut', 'Capybara', 'Diamond Heart', 'Galaxy'];
+const GIFTS = ['rosa', 'rosa', 'rosa', 'coracao', 'caveira', 'galaxia', 'dinamite'];
 const COMMENTS = ['!maçã', '!bomba', 'vai cobrinha!', '!maca', 'que IA top', '!Maçã'];
 
 export interface SimulatedSourceOptions {
@@ -32,7 +31,7 @@ export class SimulatedLiveSource implements LiveEventSource {
 
   private rawEvent(user: string): LiveEvent {
     const roll = this.rng.next();
-    // Presentes só geram itens com "presentes geram itens" ligado no painel.
+    // Presentes aparecem só para verificar que NÃO alteram o jogo.
     if (roll < 0.3) return { kind: 'like', user, count: 5 + this.rng.int(20) };
     if (roll < 0.4) return { kind: 'gift', user, gift: this.rng.pick(GIFTS), repeat: 1 + this.rng.int(2) };
     if (roll < 0.5) return { kind: 'follow', user };

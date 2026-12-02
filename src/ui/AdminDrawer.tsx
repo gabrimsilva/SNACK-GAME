@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { adminApi, getAdminToken, setAdminToken } from '../integration/adminApi';
 import { avatarDataUrl } from '../integration/avatar';
-import { GIFT_PACING, GIFT_REWARDS } from '../integration/giftRewards';
 import type { LiveController } from '../integration/LiveController';
 import {
   CONNECTION_LABEL,
@@ -312,25 +311,6 @@ function InteractionsPanel({ live }: { live: LiveController }) {
       {num({ label: 'Intervalo mínimo entre comandos (por espectador)', k: 'userCooldownMs', unit: 's', scale: 1000 })}
       {num({ label: 'Limite de comandos simultâneos (todos os espectadores)', k: 'maxCommandsPerWindow', unit: 'comandos' })}
       {num({ label: '… dentro de uma janela de', k: 'windowMs', unit: 's', scale: 1000 })}
-      <div className="flex flex-col gap-2 rounded-2xl border border-amber-300/20 bg-amber-400/[0.05] p-3">
-        <label className="flex items-center gap-3">
-          <input type="checkbox" checked={draft.giftRewardsEnabled} onChange={(e) => set({ giftRewardsEnabled: e.target.checked })} />
-          <span className="font-bold">Presentes geram itens (e a linha de presentes aparece na tela)</span>
-        </label>
-        <p className="text-[16px] text-amber-100/70">
-          ⚠ Na primeira LIVE o TikTok restringiu os presentes por "solicitação artificial de presentes". Desligado, o jogo fica só com
-          os comandos do chat. Os itens entram aos poucos ({GIFT_PACING.itemsPerStep} a cada {GIFT_PACING.stepMs} ms, até{' '}
-          {GIFT_PACING.maxApplesOnBoard} 🍎 / {GIFT_PACING.maxBombsOnBoard} 💣 no tabuleiro). Pendentes agora: {live.rewardQueue.size}.
-        </p>
-        <div className="grid grid-cols-3 gap-1 text-[16px] text-white/70">
-          {GIFT_REWARDS.map((g) => (
-            <span key={g.key}>
-              {g.emoji} {g.label}: +{g.quantity} {g.action === 'APPLE' ? '🍎' : '💣'}
-            </span>
-          ))}
-        </div>
-        <p className="text-[14px] text-white/40">Presentes e quantidades: src/integration/giftRewards.ts</p>
-      </div>
       {msg && <p className="text-[18px] text-white/70">{msg}</p>}
       <table className="w-full text-[20px]">
         <tbody>
