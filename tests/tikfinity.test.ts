@@ -12,7 +12,6 @@ import { normalizeTikFinity, TikFinityProvider, validateTikFinityUrl } from '../
 import { TikTokLiveService } from '../server/TikTokLiveService';
 import { countByOrigin } from '../src/engine/naturalSpawner';
 import { createGame } from '../src/game';
-import { HighlightQueue } from '../src/integration/HighlightQueue';
 import { LiveController } from '../src/integration/LiveController';
 import type { NormalizedLiveEvent } from '../src/integration/liveProtocol';
 import { SupporterTracker } from '../src/integration/supporters';
@@ -169,13 +168,13 @@ describe('TikFinity — conexão real por WebSocket (servidor local simulado)', 
     expect(events.find((e) => e.type === 'gift')).toMatchObject({ origin: 'REAL', giftName: 'Rose' });
   });
 
-  it('chat real pelo TikFinity: !maçã gera 3 maçãs; reenvio duplicado e spam não geram mais; presentes nada', async () => {
+  it('chat real pelo TikFinity: comentários e presentes só são registrados; duplicados descartados', async () => {
     const tf = await fakeTikFinity();
     cleanups.push(() => tf.close());
     const service = new TikTokLiveService(new TikFinityProvider({ url: `ws://127.0.0.1:${tf.port}/` }), { baseDelayMs: 50 });
     cleanups.push(() => service.disconnect());
     const engine = createGame({ seed: 2, ...INSTANT, specialEventsEnabled: false });
-    const live = new LiveController({ dispatch: (c) => engine.dispatch(c), tracker: new SupporterTracker(), highlights: new HighlightQueue() });
+    const live = new LiveController({ dispatch: (c) => engine.dispatch(c), tracker: new SupporterTracker() });
     live.setMode('TIKTOK_LIVE');
     service.onEvent((event) => live.handleServer({ kind: 'event', event }));
     await service.connect('');
@@ -192,11 +191,10 @@ describe('TikFinity — conexão real por WebSocket (servidor local simulado)', 
     tf.send('share', { msgId: 's1', createTime: Date.now(), userId: '111', uniqueId: 'joao' });
     await until(() => live.history.filter((h) => h.origin === 'REAL').length >= 8);
     const c = countByOrigin(engine.getState());
-    expect(c.giftApples).toBe(3);
-    expect(c.giftBombs).toBe(3);
+    expect(c.giftApples).toBe(0);
+    expect(c.giftBombs).toBe(0);
     expect(service.counters.duplicates).toBe(1);
-    expect(live.commands.stats).toMatchObject({ applied: 2 });
-    expect(live.commands.stats.ignored.cooldown).toBe(1);
+    expect(live.history.filter((h) => h.kind === 'chat')).toHaveLength(3);
   });
 
   it('TikFinity fechado: tenta de novo com espera progressiva e conecta quando o app abre', async () => {
@@ -239,7 +237,7 @@ describe('TikFinity — eventos de teste (origem não confirmada)', () => {
   const setup = () => {
     const engine = createGame({ seed: 4, ...INSTANT, specialEventsEnabled: false });
     const tracker = new SupporterTracker();
-    const live = new LiveController({ dispatch: (c) => engine.dispatch(c), tracker, highlights: new HighlightQueue() });
+    const live = new LiveController({ dispatch: (c) => engine.dispatch(c), tracker });
     live.setMode('TIKTOK_LIVE');
     const { msgId: _m, ...semId } = realChat('!maca');
     void _m;
@@ -256,13 +254,12 @@ describe('TikFinity — eventos de teste (origem não confirmada)', () => {
     expect(tracker.topParticipants(5, 'round', 'REAL')).toEqual([]);
   });
 
-  it('opção ligada: aplicado como SIMULADO — nunca como REAL', () => {
-    const { engine, tracker, live, ev } = setup();
+  it('opção ligada: registrado como SIMULADO — nunca como REAL, sem efeito no jogo', () => {
+    const { engine, live, ev } = setup();
     live.setUnverifiedPolicy('simulate');
     live.handleServer({ kind: 'event', event: ev });
-    expect(countByOrigin(engine.getState()).giftApples).toBe(3);
-    expect(tracker.topParticipants(5, 'round', 'REAL')).toEqual([]);
-    expect(tracker.topParticipants(5, 'round', 'SIMULATED')).toHaveLength(1);
+    expect(countByOrigin(engine.getState()).giftApples).toBe(0);
+    expect(live.history[0]).toMatchObject({ origin: 'SIMULATED', kind: 'chat' });
   });
 });
 

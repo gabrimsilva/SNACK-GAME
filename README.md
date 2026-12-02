@@ -35,7 +35,7 @@ src/
     pathfinding.ts     A* com obstáculos temporais (a cauda libera células)
     floodFill.ts       Flood Fill e BFS
     simulation.ts      simulação fiel ao motor (crescimento, bombas, encolhimento)
-  integration/   Eventos externos → comandos do motor (LiveController, ChatCommandProcessor, fonte simulada)
+  integration/   Eventos externos → comandos do motor (LiveController, fonte simulada)
   audio/         SoundManager (Web Audio), crunch.ts (mordida e impacto sintetizados), gameAudio.ts
   render/        CanvasRenderer, FloatingScores (+125/-125), tongue.ts (língua), theme.ts
   ui/            React + Tailwind (palco 1080x1920 escalado), uiConfig.ts
@@ -112,19 +112,19 @@ A cada poucos passos ela tenta o **reparo do ciclo**:
 
 Corpo e caminho formam um ciclo novo em que a cobra já está ordenada, e ela volta ao corredor seguro. Quando a cauda está inalcançável, a prioridade é sobreviver: o reparo monta trajetos que deixam as maçãs de fora, para a cobra não crescer antes de o corpo se soltar.
 
-## Interações gratuitas (v2.0 — diretrizes do TikTok)
+## Interações (diretrizes do TikTok)
 
 Na primeira transmissão real o TikTok suspendeu os presentes da LIVE por *solicitação artificial de presentes*. O jogo foi adequado para ser entretenimento autônomo com participação **gratuita e igual para todos**:
 
-- cabeçalho só com o título (sem legenda nem instruções; os comandos são divulgados fora do jogo);
-- `!maçã` → +3 🍎 e `!bomba` → +3 💣, com 1 comando a cada 30 s por espectador e no máximo 5 comandos a cada 10 s no total;
+- cabeçalho só com o título;
+- **nenhuma interação altera o jogo**: os comandos `!maçã`/`!bomba` foram removidos e comentários só ficam no histórico;
 - **presentes não alteram o jogo** (só ficam no histórico); seguidores recebem um agradecimento sem recompensa; curtidas só são contadas; compartilhamentos só são registrados;
 - não há ranking de presentes nem configuração que ligue presentes a recompensas;
 - o jogo segue igual sem espectadores, sem comentários e sem o TikFinity.
 
 Detalhes, configurações e o roteiro de teste numa LIVE real: [docs/TIKTOK_LIVE.md](docs/TIKTOK_LIVE.md#interações-regras-atuais).
 
-> Nas seções históricas abaixo (v1.x), "presentes" se refere aos itens vindos de espectadores — hoje, os comandos do chat. O motor ainda usa a origem interna `gift` para esses itens.
+> Nas seções históricas abaixo (v1.x), "presentes" se refere aos itens vindos de espectadores, que não existem mais. O motor ainda aceita `ADD_APPLES`/`ADD_BOMBS` (origem interna `gift`), mas nada na integração os envia.
 
 ## Itens naturais e presentes
 
@@ -188,7 +188,7 @@ READY ──► COUNTDOWN ──► PLAYING ──► VICTORY ─┐
 - **READY e COUNTDOWN:** aparece GET READY e depois a contagem 3, 2, 1, GO!, com bipes suaves. A cobra só se move depois do GO!, e o cronômetro recomeça.
 - **Pausa administrativa:** congela todos os estados e temporizadores.
 
-Os rankings contam só participação gratuita (comandos do chat aceitos e curtidas), separados entre eventos reais e simulados. Sem eventos, o painel mostra que a IA jogou sozinha; nenhum participante é inventado. Os eventos aceitam `userId` e `avatarUrl`. Quando não há foto, o jogo gera um avatar local com as iniciais.
+Os rankings contam só curtidas, separados entre eventos reais e simulados. Sem eventos, o painel mostra que a IA jogou sozinha; nenhum participante é inventado. Os eventos aceitam `userId` e `avatarUrl`. Quando não há foto, o jogo gera um avatar local com as iniciais.
 
 ## Efeitos da bomba (v1.3)
 

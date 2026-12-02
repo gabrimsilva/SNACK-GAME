@@ -40,22 +40,7 @@ export function StatsBar({ hud }: { hud: HudSnapshot }) {
             style={{ width: `${fill}%` }}
           />
         </div>
-        {/* Itens pedidos pelo chat (origem "gift" no motor = item vindo de espectadores). */}
-        {hud.giftApples + hud.giftBombs > 0 && (
-          <Chip>
-            💬 🍎{hud.giftApples} 💣{hud.giftBombs}
-          </Chip>
-        )}
-        {hud.queuedApples + hud.queuedBombs > 0 && (
-          <Chip>
-            ⏳ fila 💬 🍎{hud.queuedApples} 💣{hud.queuedBombs}
-          </Chip>
-        )}
       </div>
     </div>
   );
-}
-
-function Chip({ children }: { children: React.ReactNode }) {
-  return <span className="rounded-full border border-white/10 bg-white/[0.05] px-3.5 py-0.5">{children}</span>;
 }

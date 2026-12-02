@@ -8,7 +8,6 @@ import { createGame } from '../game';
 import { buildRoundResults, type RoundResults } from '../integration/roundResults';
 import { SimulatedLiveSource } from '../integration/SimulatedLiveSource';
 import { SupporterTracker } from '../integration/supporters';
-import { HighlightQueue, type Highlight } from '../integration/HighlightQueue';
 import { LiveController } from '../integration/LiveController';
 import type { LiveMode } from '../integration/liveProtocol';
 import { CanvasRenderer } from '../render/CanvasRenderer';
@@ -134,10 +133,6 @@ export function useGameEngine(canvasPixels: number, boardCss: number, showPath: 
   const trackerRef = useRef<SupporterTracker | null>(null);
   if (!trackerRef.current) trackerRef.current = new SupporterTracker();
   const tracker = trackerRef.current;
-  const highlightsRef = useRef<HighlightQueue | null>(null);
-  if (!highlightsRef.current) highlightsRef.current = new HighlightQueue(UI_CONFIG.highlightDurationMs);
-  const highlights = highlightsRef.current;
-  const [highlight, setHighlight] = useState<Highlight | null>(null);
   const [, setLiveTick] = useState(0);
 
   const showPathRef = useRef(showPath);
@@ -154,22 +149,13 @@ export function useGameEngine(canvasPixels: number, boardCss: number, showPath: 
     setFeed((f) => [{ ...item, id: ++feedSeq.current }, ...f].slice(0, FEED_MAX));
   }, []);
 
-  // Integração TikTok LIVE / simulação (modos independentes). Só comandos
-  // gratuitos do chat geram itens; presentes não alteram o jogo.
+  // Integração TikTok LIVE / simulação (modos independentes). Nenhuma
+  // interação (comentário, presente, curtida) altera o jogo.
   const liveRef = useRef<LiveController | null>(null);
   if (!liveRef.current) {
     liveRef.current = new LiveController({
       dispatch: (cmd) => engine.dispatch(cmd),
       tracker,
-      highlights,
-      onCommand: ({ origin, user, action, items }) =>
-        pushFeed({
-          user: user.displayName,
-          text: `pediu ${action === 'APPLE' ? 'maçãs' : 'bombas'}${origin === 'SIMULATED' ? ' (simulado)' : ''}`,
-          effect: `+${items} ${action === 'APPLE' ? '🍎' : '💣'}`,
-          tone: action === 'APPLE' ? 'apple' : 'bomb',
-          test: origin !== 'REAL',
-        }),
       onFollow: ({ origin, user }) =>
         pushFeed({
           user: user.displayName,
@@ -325,8 +311,6 @@ export function useGameEngine(canvasPixels: number, boardCss: number, showPath: 
       if (hudAcc >= HUD_INTERVAL_MS) {
         hudAcc = 0;
         setHud(snapshot(engine));
-        const h = highlights.current(now);
-        setHighlight((prev) => (prev?.id === h?.id && prev?.items === h?.items ? prev : h ? { ...h } : null));
       }
       raf = requestAnimationFrame(frame);
     };
@@ -428,7 +412,6 @@ export function useGameEngine(canvasPixels: number, boardCss: number, showPath: 
     tracker,
     liveMode: live.mode,
     setLiveMode,
-    highlight,
     calmEffects,
     toggleCalmEffects,
   };

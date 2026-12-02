@@ -51,7 +51,7 @@ export function ResultsPanel({ results, remainingMs, totalMs, onNext }: Props) {
         <div className={`text-center text-[64px] font-black leading-none tracking-wide ${results.victory ? 'title-gold' : 'text-rose-300'}`}>
           {results.title}
         </div>
-        {results.origin === 'SIMULATED' && (results.topParticipants.length > 0 || results.topLikes.length > 0) && (
+        {results.origin === 'SIMULATED' && results.topLikes.length > 0 && (
           <div className="-mt-2 text-center text-[18px] font-bold tracking-[0.3em] text-sky-300/70">DADOS SIMULADOS</div>
         )}
 
@@ -62,7 +62,6 @@ export function ResultsPanel({ results, remainingMs, totalMs, onNext }: Props) {
         </div>
 
         <div className="flex gap-4">
-          <Ranking title="PARTICIPAÇÃO NO CHAT" entries={results.topParticipants} value={(e) => `💬 ${e.commands}`} />
           <Ranking title="CURTIDAS" entries={results.topLikes} value={(e) => `❤ ${e.likes}`} />
         </div>
 

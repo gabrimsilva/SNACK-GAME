@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildHamiltonianCycle } from '../src/ai/hamiltonian';
 import { countByOrigin } from '../src/engine/naturalSpawner';
 import { createGame } from '../src/game';
-import { HighlightQueue } from '../src/integration/HighlightQueue';
 import { LiveController } from '../src/integration/LiveController';
 import {
-  DEFAULT_INTERACTIONS,
   normalizeUsername,
   sanitizeText,
   sanitizeUrl,
@@ -15,7 +12,7 @@ import {
 } from '../src/integration/liveProtocol';
 import { SupporterTracker } from '../src/integration/supporters';
 import { WebSocketLiveSource, type SocketLike } from '../src/integration/WebSocketLiveSource';
-import { INSTANT, mutable } from './helpers';
+import { INSTANT } from './helpers';
 
 let seq = 0;
 const at = Date.now();
@@ -39,17 +36,14 @@ const chat = (comment: string, user: typeof JOAO = MARIA, over: Record<string, u
 
 function setup(engine = createGame({ seed: 3, ...INSTANT, specialEventsEnabled: false }), clock = { t: at }) {
   const tracker = new SupporterTracker();
-  const highlights = new HighlightQueue(1000);
   const feed: string[] = [];
   const live = new LiveController({
     dispatch: (c) => engine.dispatch(c),
     tracker,
-    highlights,
     now: () => clock.t,
-    onCommand: ({ user, items }) => feed.push(`${user.displayName} +${items}`),
     onFollow: ({ user }) => feed.push(`obrigado ${user.displayName}`),
   });
-  return { engine, tracker, highlights, live, feed, clock };
+  return { engine, tracker, live, feed, clock };
 }
 
 const ev = (event: NormalizedLiveEvent): ServerMessage => ({ kind: 'event', event });
@@ -62,7 +56,6 @@ const items = (engine: ReturnType<typeof createGame>) => {
     bombs: c.giftBombs + q.filter((k) => k === 'bomb').length,
   };
 };
-const user = (u: string) => ({ userId: u, username: u, displayName: u });
 
 describe('modos SIMULAÇÃO × TIKTOK LIVE', () => {
   it('no modo simulação, eventos reais são registrados e ignorados', () => {
@@ -72,86 +65,35 @@ describe('modos SIMULAÇÃO × TIKTOK LIVE', () => {
     expect(live.history[0]).toMatchObject({ origin: 'REAL', status: 'ignored' });
   });
 
-  it('no modo LIVE: !maçã → 3 maçãs e !bomba → 3 bombas', () => {
-    const { live, engine, feed } = setup();
+  it('no modo LIVE: comentários (inclusive !maçã / !bomba) só são registrados, sem efeito no jogo', () => {
+    const { live, engine, tracker } = setup();
     live.setMode('TIKTOK_LIVE');
-    live.handleServer(ev(chat('!maçã')));
-    live.handleServer(ev(chat('!bomba', JOAO)));
-    expect(items(engine)).toEqual({ apples: 3, bombs: 3 });
-    expect(live.history[0]).toMatchObject({ origin: 'REAL', status: 'applied', kind: 'comando' });
-    expect(feed).toEqual(['Maria +3', 'João +3']);
-  });
-
-  it('comentário comum é registrado sem efeito', () => {
-    const { live, engine } = setup();
-    live.setMode('TIKTOK_LIVE');
-    live.handleServer(ev(chat('que IA top')));
+    for (const c of ['!maçã', '!bomba', '!maca', 'que IA top']) live.handleServer(ev(chat(c)));
     expect(items(engine)).toEqual({ apples: 0, bombs: 0 });
-    expect(live.history[0]).toMatchObject({ kind: 'chat', status: 'ok' });
+    expect(live.history[0]).toMatchObject({ origin: 'REAL', kind: 'chat', status: 'ok' });
+    expect(tracker.topParticipants(5, 'round', 'REAL')).toEqual([]);
   });
 
-  it('spam: o mesmo espectador só usa um comando a cada 30 s', () => {
-    const { live, engine, clock } = setup();
-    live.setMode('TIKTOK_LIVE');
-    live.handleServer(ev(chat('!maca')));
-    clock.t += 5_000;
-    live.handleServer(ev(chat('!maca')));
-    live.handleServer(ev(chat('!bomba')));
-    expect(items(engine)).toEqual({ apples: 3, bombs: 0 });
-    expect(live.history[0].summary).toMatch(/aguarde o intervalo \(25 s\)/);
-    clock.t += 25_000;
-    live.handleServer(ev(chat('!bomba')));
-    expect(items(engine)).toEqual({ apples: 3, bombs: 3 });
-  });
-
-  it('duplicados (mesmo id) não geram itens de novo e aparecem no histórico', () => {
+  it('configurações antigas vindas do servidor não reativam comandos', () => {
     const { live, engine } = setup();
     live.setMode('TIKTOK_LIVE');
-    const c = chat('!maca', MARIA, { eventId: 'mesmo' });
-    live.handleServer(ev(c));
-    live.handleServer(ev(c));
-    expect(items(engine).apples).toBe(3);
-    expect(live.history[0]).toMatchObject({ status: 'duplicate' });
-  });
-
-  it('configurações recebidas do servidor mudam as quantidades e podem desativar os comandos', () => {
-    const { live, engine } = setup();
-    live.setMode('TIKTOK_LIVE');
-    live.handleServer({ kind: 'settings', settings: { ...DEFAULT_INTERACTIONS, applesPerCommand: 7 } });
+    live.handleServer({ kind: 'settings', settings: { commandsEnabled: true, applesPerCommand: 7, bombsPerCommand: 3, userCooldownMs: 30_000, maxCommandsPerWindow: 5, windowMs: 10_000 } });
     live.handleServer(ev(chat('!maca')));
-    expect(items(engine).apples).toBe(7);
-    live.handleServer({ kind: 'settings', settings: { ...DEFAULT_INTERACTIONS, commandsEnabled: false } });
-    live.handleServer(ev(chat('!maca', JOAO)));
-    expect(items(engine).apples).toBe(7);
-    expect(live.history[0].summary).toMatch(/comandos desativados/);
+    expect(items(engine)).toEqual({ apples: 0, bombs: 0 });
   });
 });
 
 describe('sem recompensas por presentes, curtidas, seguidores ou compartilhamentos', () => {
-  it('presente (inclusive combo grande e valor alto) não altera o jogo, rankings nem destaques', () => {
-    const { live, engine, tracker, highlights } = setup();
+  it('presente (inclusive combo grande e valor alto) não altera o jogo nem rankings', () => {
+    const { live, engine, tracker } = setup();
     live.setMode('TIKTOK_LIVE');
     live.handleServer(ev(gift({ repeatCount: 100, unitValue: 30_000 })));
     live.handleServer(ev(gift({ streakable: true, repeatEnd: false, repeatCount: 10 })));
     expect(items(engine)).toEqual({ apples: 0, bombs: 0 });
     expect(tracker.topParticipants(5, 'round', 'REAL')).toEqual([]);
     expect(tracker.topLikes(5, 'round', 'REAL')).toEqual([]);
-    expect(highlights.current(at)).toBeNull();
     expect(live.history[0]).toMatchObject({ kind: 'presente', status: 'info' });
     expect(live.history[0].summary).toMatch(/sem efeito no jogo/);
-  });
-
-  it('quem envia presente segue exatamente as mesmas regras de quem não envia', () => {
-    const a = setup();
-    const b = setup();
-    for (const x of [a, b]) x.live.setMode('TIKTOK_LIVE');
-    a.live.handleServer(ev(gift({ repeatCount: 50 }))); // Maria enviou presentes só em "a"
-    for (const x of [a, b]) {
-      x.live.handleServer(ev(chat('!maca')));
-      x.live.handleServer(ev(chat('!maca'))); // em seguida: o intervalo vale igual
-    }
-    expect(items(a.engine)).toEqual(items(b.engine));
-    expect(a.tracker.topParticipants(5, 'round', 'REAL')).toEqual(b.tracker.topParticipants(5, 'round', 'REAL'));
   });
 
   it('curtidas são apenas contadas; seguidor recebe agradecimento; compartilhamento só é registrado', () => {
@@ -172,44 +114,14 @@ describe('sem recompensas por presentes, curtidas, seguidores ou compartilhament
     live.recordSimulated({ kind: 'follow', user: 'fake' });
     live.recordSimulated({ kind: 'share', user: 'fake' });
     live.recordSimulated({ kind: 'like', user: 'fake', count: 30 });
-    expect(items(engine)).toEqual({ apples: 0, bombs: 0 });
     live.recordSimulated({ kind: 'comment', user: 'fake', text: '!maca' });
-    expect(items(engine).apples).toBe(3);
-    live.setMode('TIKTOK_LIVE');
-    live.handleServer(ev(chat('!bomba')));
-    expect(tracker.topParticipants(5, 'round', 'REAL').map((e) => e.name)).toEqual(['Maria']);
-    expect(tracker.topParticipants(5, 'round', 'SIMULATED').map((e) => e.name)).toEqual(['fake']);
+    expect(items(engine)).toEqual({ apples: 0, bombs: 0 });
+    expect(tracker.topLikes(5, 'round', 'REAL')).toEqual([]);
+    expect(tracker.topLikes(5, 'round', 'SIMULATED').map((e) => e.name)).toEqual(['fake']);
   });
 });
 
 describe('integração com o tabuleiro', () => {
-  it('comandos acima de 70% de ocupação: maçãs dos espectadores sem limite; natural continua 1', () => {
-    const engine = createGame({ seed: 4, ...INSTANT, specialEventsEnabled: false });
-    const s = mutable(engine);
-    s.snake = buildHamiltonianCycle(engine.grid)!.order.slice(0, 300).reverse();
-    s.prevHead = s.snake[0];
-    s.apples.clear();
-    s.appleOrigin.clear();
-    s.bombs.clear();
-    const { live } = setup(engine);
-    live.setMode('TIKTOK_LIVE');
-    for (const u of ['a', 'b', 'c', 'd', 'e']) live.handleServer(ev(chat('!maca', user(u))));
-    engine.step(engine.grid.direction(s.snake[0], buildHamiltonianCycle(engine.grid)!.order[300]));
-    const c = countByOrigin(engine.getState());
-    expect(c.giftApples + engine.getState().queue.length).toBeGreaterThanOrEqual(14);
-    expect(c.naturalApples).toBeLessThanOrEqual(1);
-  });
-
-  it('eventos especiais seguem funcionando junto com os comandos', () => {
-    const engine = createGame({ seed: 5, ...INSTANT });
-    const { live } = setup(engine);
-    live.setMode('TIKTOK_LIVE');
-    engine.dispatch({ type: 'SPAWN_SPECIAL', kind: 'GOLDEN_APPLE' });
-    live.handleServer(ev(chat('!maca')));
-    expect(engine.getState().special?.kind).toBe('GOLDEN_APPLE');
-    expect(items(engine).apples).toBe(3);
-  });
-
   it('o jogo continua normalmente quando o servidor não existe', () => {
     vi.useFakeTimers();
     const engine = createGame({ seed: 6, ...INSTANT });
@@ -219,7 +131,6 @@ describe('integração com o tabuleiro', () => {
     const live = new LiveController({
       dispatch: (c) => engine.dispatch(c),
       tracker: new SupporterTracker(),
-      highlights: new HighlightQueue(),
       wsUrl: 'ws://127.0.0.1:1/live',
       socketFactory: failing,
     });
@@ -244,47 +155,15 @@ describe('integração com o tabuleiro', () => {
   });
 });
 
-describe('rankings e destaques', () => {
-  it('participação no chat e curtidas; rodada × sessão', () => {
-    const { live, tracker, clock } = setup();
+describe('rankings', () => {
+  it('curtidas: rodada × sessão', () => {
+    const { live, tracker } = setup();
     live.setMode('TIKTOK_LIVE');
-    live.handleServer(ev(chat('!maca')));
-    live.handleServer(ev(chat('!bomba', JOAO)));
-    clock.t += 30_000;
-    live.handleServer(ev(chat('!maca')));
     live.handleServer(ev({ type: 'like', ...base(), user: JOAO, count: 30 }));
-    expect(tracker.topParticipants().map((e) => [e.name, e.commands])).toEqual([
-      ['Maria', 2],
-      ['João', 1],
-    ]);
     expect(tracker.topLikes().map((e) => [e.name, e.likes])).toEqual([['João', 30]]);
     tracker.resetRound();
-    expect(tracker.topParticipants()).toEqual([]);
-    expect(tracker.topParticipants(5, 'session')).toHaveLength(2); // sessão continua
-  });
-
-  it('destaque do espectador: foto, nome, comando e itens', () => {
-    const { live, highlights } = setup();
-    live.setMode('TIKTOK_LIVE');
-    live.handleServer(ev(chat('!maca')));
-    expect(highlights.current(at)).toMatchObject({
-      displayName: 'Maria',
-      avatarUrl: 'https://cdn.example/m.jpg',
-      action: 'APPLE',
-      items: 3,
-    });
-  });
-
-  it('fila visual: um destaque por vez, sem sobreposição; mesmo espectador/ação somado', () => {
-    const q = new HighlightQueue(1000);
-    const b0 = { origin: 'REAL' as const, action: 'APPLE' as const };
-    q.push({ ...b0, userId: 'a', displayName: 'A', items: 3 }, 0);
-    q.push({ ...b0, userId: 'b', displayName: 'B', items: 3 }, 0);
-    q.push({ ...b0, userId: 'b', displayName: 'B', items: 3 }, 0); // soma com o de B
-    expect(q.current(0)?.displayName).toBe('A');
-    expect(q.current(500)?.displayName).toBe('A');
-    expect(q.current(1000)).toMatchObject({ displayName: 'B', items: 6 });
-    expect(q.current(2000)).toBeNull();
+    expect(tracker.topLikes()).toEqual([]);
+    expect(tracker.topLikes(5, 'session')).toHaveLength(1); // sessão continua
   });
 });
 

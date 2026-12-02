@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { AdminDrawer } from './AdminDrawer';
 import { ControlPanel } from './ControlPanel';
-import { ViewerHighlight } from './ViewerHighlight';
 import { EventFeed } from './EventFeed';
 import { FlowOverlay } from './FlowOverlay';
 import { Stage, useStageMetrics } from './Stage';
@@ -57,7 +56,6 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
     tracker,
     liveMode,
     setLiveMode,
-    highlight,
   } = useGameEngine(canvasPixels, boardCss, showPath);
   const [adminOpen, setAdminOpen] = useState(false);
 
@@ -87,7 +85,6 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
 
   // No modo transmissão: só eventos reais (nada de testes/simulação na tela).
   const shownFeed = streamMode ? feed.filter((f) => !f.test) : feed;
-  const shownHighlight = streamMode && highlight?.origin !== 'REAL' ? null : highlight;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -163,7 +160,6 @@ function Game({ onHandOff }: { onHandOff: (w: Window) => void }) {
 
         {/* Rodapé */}
         <div className={`${streamMode ? 'mt-6 gap-2' : 'mt-6 gap-3'} flex flex-1 flex-col overflow-hidden`}>
-          <ViewerHighlight item={shownHighlight} />
           <EventFeed items={shownFeed} rows={streamMode ? 2 : 1} placeholder={!streamMode} />
           {/* Área exclusiva do avatar/facecam (fonte independente no OBS). Fica vazia aqui. */}
           {streamMode && (

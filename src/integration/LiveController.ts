@@ -1,13 +1,9 @@
 import type { GameCommand } from '../engine/types';
-import { ChatCommandProcessor, type ChatCommandOptions, type CommandAction, type IgnoreReason } from './ChatCommandProcessor';
-import type { HighlightQueue } from './HighlightQueue';
 import { toNormalized, type LiveEvent } from './liveEvents';
 import {
-  DEFAULT_INTERACTIONS,
   describeNormalized,
   type ConnectionStatus,
   type HistoryEntry,
-  type InteractionSettings,
   type LiveMode,
   type LiveOrigin,
   type LiveUser,
@@ -20,35 +16,22 @@ import { WebSocketLiveSource, type SocketLike, type SocketState } from './WebSoc
 export interface LiveControllerDeps {
   dispatch(cmd: GameCommand): void;
   tracker: SupporterTracker;
-  highlights: HighlightQueue;
   now?: () => number;
   wsUrl?: string;
   socketFactory?: (url: string) => SocketLike;
-  commands?: Partial<ChatCommandOptions>;
   historySize?: number;
-  /** Comando gratuito aceito (feed da tela). */
-  onCommand?: (info: { origin: LiveOrigin; user: LiveUser; action: CommandAction; items: number }) => void;
   /** Novo seguidor: agradecimento discreto, sem recompensa. */
   onFollow?: (info: { origin: LiveOrigin; user: LiveUser }) => void;
 }
-
-const IGNORE_LABEL: Record<IgnoreReason, string> = {
-  disabled: 'comandos desativados',
-  'not-command': 'não é comando',
-  duplicate: 'duplicado',
-  historical: 'mensagem anterior à conexão',
-  cooldown: 'aguarde o intervalo',
-  'rate-limit': 'limite de comandos simultâneos',
-};
 
 /**
  * Orquestra os dois modos do jogo:
  * - SIMULATION: fonte simulada (eventos SIMULATED, nunca contabilizados como reais);
  * - TIKTOK_LIVE: eventos REAIS vindos do backend via WebSocket.
  *
- * Regras de interação (iguais para todos; o jogo nunca depende delas):
- * - comentário !maçã / !bomba → itens, com intervalo por espectador e limite global;
- * - presente → apenas registrado no histórico (nenhum efeito no jogo);
+ * Nenhuma interação altera o jogo (ele roda sozinho):
+ * - comentário → apenas registrado no histórico;
+ * - presente → apenas registrado no histórico;
  * - seguidor → agradecimento discreto, sem recompensa;
  * - curtidas → apenas contabilizadas; compartilhamento → apenas registrado.
  * Falhas de conexão nunca afetam o motor.
@@ -64,7 +47,6 @@ export class LiveController {
   status: ConnectionStatus | null = null;
   socketState: SocketState = 'idle';
   readonly history: HistoryEntry[] = [];
-  readonly commands: ChatCommandProcessor;
   private source: WebSocketLiveSource | null = null;
   private listeners = new Set<() => void>();
   private seq = 0;
@@ -74,11 +56,6 @@ export class LiveController {
 
   constructor(private readonly deps: LiveControllerDeps) {
     this.now = deps.now ?? (() => Date.now());
-    this.commands = new ChatCommandProcessor(DEFAULT_INTERACTIONS, deps.commands);
-  }
-
-  get settings(): InteractionSettings {
-    return this.commands.settings;
   }
 
   onChange(fn: () => void): () => void {
@@ -101,12 +78,6 @@ export class LiveController {
     this.mode = mode;
     this.deps.tracker.activeOrigin = mode === 'TIKTOK_LIVE' ? 'REAL' : 'SIMULATED';
     this.log('SYSTEM', 'modo', mode === 'TIKTOK_LIVE' ? 'Modo TIKTOK LIVE ativado.' : 'Modo SIMULAÇÃO ativado.', 'info');
-  }
-
-  /** Configurações das interações (painel / servidor). */
-  setSettings(s: InteractionSettings) {
-    this.commands.setSettings(s);
-    this.changed();
   }
 
   /** Abre o canal com o backend (status sempre; eventos só no modo LIVE). */
@@ -149,14 +120,12 @@ export class LiveController {
         if (key && key !== this.sessionKey) {
           if (this.sessionKey.split('|')[0] !== (m.status.roomId ?? '')) this.deps.tracker.resetSession('REAL');
           this.sessionKey = key;
-          this.commands.startSession(m.status.connectedAt ?? this.now());
         }
         this.changed();
         return;
       }
       case 'settings':
-        this.setSettings(m.settings);
-        return;
+        return; // comandos do chat removidos: nada a configurar no jogo
       case 'log':
         this.log('SYSTEM', String(m.entry?.kind ?? 'servidor').slice(0, 30), String(m.entry?.summary ?? '').slice(0, 200), m.entry?.status ?? 'info');
         return;
@@ -196,38 +165,10 @@ export class LiveController {
     }
     const origin = ev.origin;
     switch (ev.type) {
-      case 'chat': {
-        const d = this.commands.process(ev, this.now());
-        if (d.result === 'applied') {
-          this.deps.dispatch(d.command);
-          this.deps.tracker.recordCommand(origin, ev.user);
-          this.deps.highlights.push(
-            {
-              origin,
-              userId: ev.user.userId,
-              displayName: ev.user.displayName,
-              avatarUrl: ev.user.avatarUrl,
-              action: d.action,
-              items: d.items,
-            },
-            this.now(),
-          );
-          this.deps.onCommand?.({ origin, user: ev.user, action: d.action, items: d.items });
-          const what = d.action === 'APPLE' ? 'maçãs' : 'bombas';
-          this.log(origin, 'comando', `${describeNormalized(ev)} — +${d.items} ${what}`, 'applied');
-        } else if (d.reason === 'not-command') {
-          this.log(origin, 'chat', describeNormalized(ev), 'ok');
-        } else {
-          const wait = d.retryInMs ? ` (${Math.ceil(d.retryInMs / 1000)} s)` : '';
-          this.log(
-            origin,
-            'comando',
-            `${describeNormalized(ev)} — ignorado: ${IGNORE_LABEL[d.reason]}${wait}`,
-            d.reason === 'duplicate' ? 'duplicate' : 'ignored',
-          );
-        }
+      case 'chat':
+        // Comentários não alteram o jogo: apenas registro.
+        this.log(origin, 'chat', describeNormalized(ev), 'ok');
         return;
-      }
       case 'gift':
         // Presentes não alteram o jogo nem rankings: apenas registro.
         this.log(origin, 'presente', `${describeNormalized(ev)} — sem efeito no jogo`, 'info');
