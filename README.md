@@ -230,7 +230,7 @@ Regras dos eventos:
 - **Itens gerados pelos eventos e ainda na fila:** não passam para a rodada seguinte, a não ser com `specialCarryQueuedItems`.
 - **Ícones:** ficam em `src/render/specialIcons.ts` e podem ser trocados sem mexer na lógica.
 - **IA:** trata os itens especiais como coletáveis, com prioridade `specialPriority`. Eles entram no planejamento sem quebrar o corredor seguro.
-- **Botões de teste:** ✨🍎 e ✨💣 no painel de controles.
+- **Botões de teste:** removidos do painel de controles (os itens especiais continuam surgindo sozinhos).
 
 ## Novos parâmetros (v1.3)
 
